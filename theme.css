@@ -1041,3 +1041,10 @@ button.ov-metric:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(17
 /* 公司管理：邀请成员与成员设备权限单列堆叠 */
 .organization-panels{display:grid;gap:14px;align-items:start}
 .organization-panels>.panel{min-width:0;padding:2em}
+
+/* 数据展示：时间下钻面包屑 */
+.showcase-crumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
+.showcase-crumb{border:1px solid #dfe5df;background:#ffffff;color:#4c5b50;font-size:12px;padding:6px 12px;border-radius:999px;cursor:pointer;transition:background .15s,border-color .15s}
+.showcase-crumb:hover{border-color:#386f52}
+.showcase-crumb.active{background:#386f52;border-color:#386f52;color:#ffffff}
+.showcase-crumb-sep{color:#b7c3ba;font-size:12px}

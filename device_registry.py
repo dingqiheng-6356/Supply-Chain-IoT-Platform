@@ -18,10 +18,12 @@ class RegistryError(Exception):
 
 
 class DeviceRegistry:
-    def __init__(self, database, root, import_demo=True, retention_days=90):
+    def __init__(self, database, root, import_demo=True, retention_days=90, hourly_retention_days=1095):
         self.database = str(database)
         self.root = Path(root)
         self.retention_days = retention_days
+        # 小时聚合数据保留 3 年，支撑「按年/月/日/时」逐级下钻的历史视图
+        self.hourly_retention_days = hourly_retention_days
         self.last_cleanup = 0
         Path(database).parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
@@ -37,6 +39,12 @@ class DeviceRegistry:
                 CREATE INDEX IF NOT EXISTS readings_device ON readings(device, sequence);
                 CREATE INDEX IF NOT EXISTS readings_time ON readings(device, received);
                 CREATE INDEX IF NOT EXISTS readings_retention ON readings(received);
+                CREATE TABLE IF NOT EXISTS readings_hourly (
+                    device TEXT NOT NULL COLLATE NOCASE, hour INTEGER NOT NULL,
+                    metric TEXT NOT NULL, total REAL NOT NULL DEFAULT 0,
+                    n INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (device, hour, metric));
+                CREATE INDEX IF NOT EXISTS readings_hourly_time ON readings_hourly(device, hour);
                 CREATE TABLE IF NOT EXISTS alert_workflows (
                     id TEXT PRIMARY KEY, device TEXT NOT NULL COLLATE NOCASE,
                     metric TEXT NOT NULL, trigger_value REAL,
@@ -56,6 +64,7 @@ class DeviceRegistry:
         self.whiteboards = WhiteboardStore(self)
         from news_store import NewsStore
         self.news = NewsStore(self)
+        self._backfill_hourly()
 
     @contextmanager
     def connect(self):
@@ -329,16 +338,86 @@ class DeviceRegistry:
                 return
             # 只记录每个整分钟的数据：同一分钟内后到的上报覆盖本分钟记录，不改动设备自身上报周期。
             minute = math.floor(time.time() / 60) * 60
-            existing = db.execute('SELECT sequence FROM readings WHERE device=? AND received=? LIMIT 1',
+            existing = db.execute('SELECT sequence, payload FROM readings WHERE device=? AND received=? LIMIT 1',
                                   (device_id, minute)).fetchone()
             if existing:
+                # 覆盖本分钟数据时，先回退旧值再写入新值，保证小时聚合不被重复计入
+                self.hourly_apply(db, device_id, minute, self.numeric_metrics(existing['payload']), -1)
                 db.execute('UPDATE readings SET payload=? WHERE sequence=?', (text, existing['sequence']))
             else:
                 db.execute('INSERT INTO readings(device, received, payload) VALUES (?, ?, ?)', (device_id, minute, text))
+            self.hourly_apply(db, device_id, minute, self.numeric_metrics(text), 1)
             now=time.time()
             if now-self.last_cleanup>=3600:
                 db.execute('DELETE FROM readings WHERE received < ?', (now-self.retention_days*86400,))
+                db.execute('DELETE FROM readings_hourly WHERE hour < ?', (now-self.hourly_retention_days*86400,))
                 self.last_cleanup=now
+
+    @staticmethod
+    def numeric_metrics(text):
+        """从上报报文中提取数值型指标，用于小时级聚合。"""
+        try:
+            payload = json.loads(text)
+        except (ValueError, TypeError):
+            return {}
+        if not isinstance(payload, dict):
+            return {}
+        metrics = {}
+        for key, value in payload.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                continue
+            value = float(value)
+            if math.isfinite(value):
+                metrics[str(key)] = value
+        return metrics
+
+    def hourly_apply(self, db, device_id, minute, metrics, sign=1):
+        """把一条读数累加/回退到它所属小时的聚合行，sign=-1 表示回退。"""
+        if not metrics:
+            return
+        hour = int(minute // 3600) * 3600
+        for key, value in metrics.items():
+            db.execute('INSERT INTO readings_hourly(device, hour, metric, total, n) VALUES (?, ?, ?, ?, ?) '
+                       'ON CONFLICT(device, hour, metric) DO UPDATE SET total=total+excluded.total, n=n+excluded.n',
+                       (device_id, hour, key, value * sign, sign))
+
+    def _backfill_hourly(self):
+        """首次启动或聚合表为空时，用现有分钟读数回填小时聚合。"""
+        with self.connect() as db:
+            if db.execute('SELECT 1 FROM readings_hourly LIMIT 1').fetchone():
+                return
+            rows = db.execute('SELECT device, received, payload FROM readings').fetchall()
+            for row in rows:
+                self.hourly_apply(db, row['device'], row['received'], self.numeric_metrics(row['payload']))
+
+    def summary(self, user, device_id, start, end, bucket='hour'):
+        """按小时聚合表统计任意区间的平均值：月 / 日 / 小时粒度，支撑逐级下钻。"""
+        self.authorize(user)
+        formats = {'month': '%Y-%m', 'day': '%Y-%m-%d', 'hour': '%Y-%m-%d %H'}
+        try:
+            start, end = float(start), float(end)
+            if bucket not in formats or not all(map(math.isfinite, (start, end))) \
+                    or start < 0 or end <= start or end - start > 366 * 86400 * 3:
+                raise ValueError
+        except (ValueError, TypeError, OverflowError):
+            raise RegistryError('请选择有效的统计范围（最多 3 年）与粒度。') from None
+        with self.connect() as db:
+            row = self.row(db, device_id)
+            self.authorize(user, row)
+            since = time.time() - self.hourly_retention_days * 86400
+            rows = db.execute(
+                'SELECT strftime(?, hour, \'unixepoch\', \'localtime\') AS label, metric, '
+                'SUM(total) AS total, SUM(n) AS n FROM readings_hourly '
+                'WHERE device=? AND hour>=? AND hour<=? GROUP BY label, metric HAVING n>0',
+                (formats[bucket], device_id, max(start, since), end)).fetchall()
+        slots = {}
+        for item in rows:
+            slot = slots.setdefault(item['label'], {'start': 0, 'metrics': {}})
+            slot['metrics'][item['metric']] = {'avg': round(item['total'] / item['n'], 2), 'n': item['n']}
+        for label, slot in slots.items():
+            slot['start'] = int(time.mktime(time.strptime(label, formats[bucket])))
+        return {'bucket': bucket, 'slots': [dict(label=label, **slot) for label, slot in sorted(slots.items())],
+                'retentionDays': self.hourly_retention_days}
 
     def history(self, user, device_id, start, end, before=None, limit=200):
         self.authorize(user)

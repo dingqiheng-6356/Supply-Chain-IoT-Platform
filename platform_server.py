@@ -250,6 +250,13 @@ class PlatformHandler(Handler):
                 query=parse_qs(urlsplit(self.path).query)
                 self.respond(registry.history(self.user(),unquote(parts[3]),query.get('start',[None])[0],
                                               query.get('end',[None])[0],query.get('before',[None])[0],query.get('limit',[200])[0]))
+            elif method == 'GET' and path.startswith('/api/devices/') and path.endswith('/summary'):
+                parts = path.split('/')
+                if len(parts) != 5:
+                    raise RegistryError('接口不存在。', 404)
+                query = parse_qs(urlsplit(self.path).query)
+                self.respond(registry.summary(self.user(), unquote(parts[3]), query.get('start', [None])[0],
+                                              query.get('end', [None])[0], query.get('bucket', ['hour'])[0]))
             elif method == 'POST' and path.startswith('/api/devices/'):
                 parts = path.split('/')
                 if len(parts) != 5:
