@@ -179,7 +179,7 @@ function showcaseOption(metric,color,type,min,max){
   tooltip:{trigger:'axis',axisPointer:{type:type==='bar'?'shadow':'line',lineStyle:{color:'#386f52',opacity:.4}},
    backgroundColor:'#ffffff',borderColor:'#dfe5df',textStyle:{color:'#23332a',fontSize:12},
    formatter:params=>{const list=(Array.isArray(params)?params:[params]).filter(p=>Number.isFinite(p.value));if(!list.length)return '';const hit=list[0],bad=hasRange&&(hit.value<min||hit.value>max),tone=bad?'#e03131':'#23332a';const dot=`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${bad?'#e03131':color};margin-right:6px"></span>`;return `<div style="color:${tone}">${hit.axisValue}<br/>${dot}${metric.name}：${hit.value} ${metric.unit||''}${bad?' <b>（超出范围）</b>':''}</div>`;}},
-  xAxis:{type:'category',boundaryGap:type==='bar',data:showcaseAxisLabels(),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:10,rotate:showcaseLevel==='day'||showcaseLevel==='minute'?45:0,interval:showcaseLevel==='minute'||showcaseLevel==='month'?1:0,hideOverlap:false,showMinLabel:true,showMaxLabel:true},splitLine:{show:false}},
+  xAxis:{type:'category',boundaryGap:type==='bar',data:showcaseAxisLabels(),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:10,rotate:showcaseLevel==='day'||showcaseLevel==='minute'?45:0,interval:showcaseLevel==='year'||showcaseLevel==='month'||showcaseLevel==='minute'?1:0,hideOverlap:false,showMinLabel:true,showMaxLabel:true},splitLine:{show:false}},
   yAxis:{type:'value',scale:true,axisLabel:{color:'#7a8a7d',fontSize:11},splitLine:{lineStyle:{color:'#eef2ee'}}},
   series:[type==='bar'
    ?{name:metric.name,type:'bar',barMaxWidth:14,itemStyle:{color,borderRadius:[4,4,0,0]},data:[]}
