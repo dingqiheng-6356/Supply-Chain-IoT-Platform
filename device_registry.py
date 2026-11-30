@@ -353,22 +353,41 @@ class DeviceRegistry:
                 db.execute('DELETE FROM readings_hourly WHERE hour < ?', (now-self.hourly_retention_days*86400,))
                 self.last_cleanup=now
 
-    @staticmethod
-    def numeric_metrics(text):
-        """从上报报文中提取数值型指标，用于小时级聚合。"""
+    # 与前端 parseTelemetry 保持一致：常见中文/符号标签归一化为指标键，其余用 field_<码点> 形式
+    METRIC_ALIASES = {'temperature': 'temperature', '温度': 'temperature', '℃': 'temperature',
+                      'humidity': 'humidity', '湿度': 'humidity', '%': 'humidity',
+                      'ammonia': 'ammonia', '氨气': 'ammonia', '氨气浓度': 'ammonia', 'nh3': 'ammonia'}
+    SKIP_LABELS = {'id', 'deviceId', 'device_id', 'name', 'timestamp', 'time', 'online', 'status'}
+
+    @classmethod
+    def metric_key(cls, label):
+        text = str(label).strip()
+        key = cls.METRIC_ALIASES.get(text) or cls.METRIC_ALIASES.get(text.lower())
+        return key or 'field_' + '_'.join(format(ord(char), 'x') for char in text)
+
+    @classmethod
+    def numeric_metrics(cls, text):
+        """从上报报文中提取数值型指标（兼容 {"metrics":{名称:{value,unit}}} 与扁平两种格式）。"""
         try:
             payload = json.loads(text)
         except (ValueError, TypeError):
             return {}
         if not isinstance(payload, dict):
             return {}
+        fields = payload.get('metrics') or payload.get('data') or payload.get('values') or payload
+        if not isinstance(fields, dict):
+            return {}
         metrics = {}
-        for key, value in payload.items():
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+        for label, value in fields.items():
+            if label in cls.SKIP_LABELS:
                 continue
-            value = float(value)
-            if math.isfinite(value):
-                metrics[str(key)] = value
+            raw = value.get('value') if isinstance(value, dict) else value
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                continue
+            number = float(raw)
+            if not math.isfinite(number):
+                continue
+            metrics.setdefault(cls.metric_key(label), number)
         return metrics
 
     def hourly_apply(self, db, device_id, minute, metrics, sign=1):
@@ -382,13 +401,15 @@ class DeviceRegistry:
                        (device_id, hour, key, value * sign, sign))
 
     def _backfill_hourly(self):
-        """首次启动或聚合表为空时，用现有分钟读数回填小时聚合。"""
+        """首次启动或解析规则升级时，用现有分钟读数回填小时聚合。"""
         with self.connect() as db:
-            if db.execute('SELECT 1 FROM readings_hourly LIMIT 1').fetchone():
+            db.execute('CREATE TABLE IF NOT EXISTS device_meta (key TEXT PRIMARY KEY)')
+            if db.execute("SELECT 1 FROM device_meta WHERE key='hourly-v2'").fetchone():
                 return
-            rows = db.execute('SELECT device, received, payload FROM readings').fetchall()
-            for row in rows:
+            db.execute('DELETE FROM readings_hourly')
+            for row in db.execute('SELECT device, received, payload FROM readings').fetchall():
                 self.hourly_apply(db, row['device'], row['received'], self.numeric_metrics(row['payload']))
+            db.execute("INSERT OR REPLACE INTO device_meta(key) VALUES ('hourly-v2')")
 
     def summary(self, user, device_id, start, end, bucket='hour'):
         """按小时聚合表统计任意区间的平均值：月 / 日 / 小时粒度，支撑逐级下钻。"""
@@ -396,11 +417,31 @@ class DeviceRegistry:
         formats = {'month': '%Y-%m', 'day': '%Y-%m-%d', 'hour': '%Y-%m-%d %H'}
         try:
             start, end = float(start), float(end)
-            if bucket not in formats or not all(map(math.isfinite, (start, end))) \
+            if bucket not in ('minute', *formats) or not all(map(math.isfinite, (start, end))) \
                     or start < 0 or end <= start or end - start > 366 * 86400 * 3:
                 raise ValueError
         except (ValueError, TypeError, OverflowError):
             raise RegistryError('请选择有效的统计范围（最多 3 年）与粒度。') from None
+        if bucket == 'minute':
+            # 每 2 分钟一档：直接用小时内最多 60 条分钟读数计算，取真实上报
+            with self.connect() as db:
+                row = self.row(db, device_id)
+                self.authorize(user, row)
+                rows = db.execute('SELECT received, payload FROM readings WHERE device=? AND received>=? AND received<=? '
+                                  'AND received>=? ORDER BY received',
+                                  (device_id, start, end, time.time() - self.retention_days * 86400)).fetchall()
+            sums = {}
+            for item in rows:
+                slot = int(item['received'] // 120) * 120
+                bag = sums.setdefault(slot, {})
+                for key, value in self.numeric_metrics(item['payload']).items():
+                    acc = bag.setdefault(key, [0.0, 0])
+                    acc[0] += value
+                    acc[1] += 1
+            slots = [{'label': time.strftime('%H:%M', time.localtime(slot)), 'start': slot,
+                      'metrics': {key: {'avg': round(acc[0] / acc[1], 2), 'n': acc[1]} for key, acc in bag.items()}}
+                     for slot, bag in sorted(sums.items())]
+            return {'bucket': 'minute', 'slots': slots, 'retentionDays': self.retention_days}
         with self.connect() as db:
             row = self.row(db, device_id)
             self.authorize(user, row)

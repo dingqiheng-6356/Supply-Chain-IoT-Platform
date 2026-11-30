@@ -72,29 +72,33 @@ const SHOWCASE_TYPE_ORDER=['line','bar','pie'];
 const showcaseChartTypes=new Map();
 function showcaseChartType(deviceId,metricKey){return showcaseChartTypes.get(`${deviceId}|${metricKey}`)||'line';}
 // 时间下钻层级：年（按月，最多 3 年 36 个点）→ 月（按日）→ 日（按小时，24 个点）
-const SHOWCASE_LEVELS={year:{bucket:'month',hint:'近 3 年 · 每月均值'},month:{bucket:'day',hint:'当月 · 每日均值'},day:{bucket:'hour',hint:'当天 · 每小时均值'}};
-const SHOWCASE_LEVEL_ORDER=['year','month','day'];
+const SHOWCASE_LEVELS={year:{bucket:'month',hint:'近 3 年 · 每月均值'},month:{bucket:'day',hint:'当月 · 每日均值'},day:{bucket:'hour',hint:'当天 · 每小时均值'},minute:{bucket:'minute',hint:'该小时 · 每 2 分钟真实值'}};
+const SHOWCASE_LEVEL_ORDER=['year','month','day','minute'];
 const SHOWCASE_YEARS=3;
 function showcaseMonthStart(ts){const d=new Date(ts);return new Date(d.getFullYear(),d.getMonth(),1).getTime();}
 function showcaseYearWindow(){const now=new Date();return {start:new Date(now.getFullYear(),now.getMonth()-(SHOWCASE_YEARS*12-1),1).getTime(),end:new Date(now.getFullYear(),now.getMonth()+1,1).getTime(),count:SHOWCASE_YEARS*12};}
 function showcaseMonthWindow(anchor){const d=new Date(anchor);const start=new Date(d.getFullYear(),d.getMonth(),1).getTime();return {start,end:new Date(d.getFullYear(),d.getMonth()+1,1).getTime(),count:Math.round((new Date(d.getFullYear(),d.getMonth()+1,1).getTime()-start)/86400000)};}
 function showcaseDayWindow(anchor){const d=new Date(anchor);const start=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();return {start,end:start+86400000,count:24};}
-function showcaseWindow(){return showcaseLevel==='year'?showcaseYearWindow():showcaseLevel==='month'?showcaseMonthWindow(showcaseAnchor):showcaseDayWindow(showcaseAnchor);}
+// 小时视图：所选整点内按 2 分钟一档，共 30 个采样点
+function showcaseMinuteWindow(anchor){const start=Math.floor(anchor/3600000)*3600000;return {start,end:start+3600000,count:30};}
+function showcaseWindow(){return showcaseLevel==='year'?showcaseYearWindow():showcaseLevel==='month'?showcaseMonthWindow(showcaseAnchor):showcaseLevel==='minute'?showcaseMinuteWindow(showcaseAnchor):showcaseDayWindow(showcaseAnchor);}
 function showcaseSlotStarts(){
  const w=showcaseWindow(),out=[];
  if(showcaseLevel==='year'){const d=new Date(w.start);for(let i=0;i<w.count;i++)out.push(new Date(d.getFullYear(),d.getMonth()+i,1).getTime());}
  else if(showcaseLevel==='month'){for(let i=0;i<w.count;i++)out.push(w.start+i*86400000);}
+ else if(showcaseLevel==='minute'){for(let i=0;i<w.count;i++)out.push(w.start+i*120000);}
  else{for(let i=0;i<w.count;i++)out.push(w.start+i*3600000);}
  return out;
 }
-// 横坐标：年视图 2024-03；月视图 03-05；日视图 05-14
-function showcaseAxisLabel(value){const d=new Date(value),pad=n=>String(n).padStart(2,'0');return showcaseLevel==='year'?`${d.getFullYear()}-${pad(d.getMonth()+1)}`:showcaseLevel==='month'?`${pad(d.getMonth()+1)}-${pad(d.getDate())}`:`${pad(d.getDate())}-${pad(d.getHours())}`;}
+// 横坐标：年视图 2024-03；月视图 03-05；日视图 05-14；小时视图 14:26
+function showcaseAxisLabel(value){const d=new Date(value),pad=n=>String(n).padStart(2,'0');return showcaseLevel==='year'?`${d.getFullYear()}-${pad(d.getMonth()+1)}`:showcaseLevel==='month'?`${pad(d.getMonth()+1)}-${pad(d.getDate())}`:showcaseLevel==='minute'?`${pad(d.getHours())}:${pad(d.getMinutes())}`:`${pad(d.getDate())}-${pad(d.getHours())}`;}
 function showcaseAxisLabels(){return showcaseSlotStarts().map(showcaseAxisLabel);}
 // 逐级下钻的面包屑：近 3 年 › 2024 年 5 月 › 2024-05-12
 function showcaseCrumbBar(){
- const items=[{label:`近 ${SHOWCASE_YEARS} 年（按月）`,level:'year',anchor:0}];
+ const pad=n=>String(n).padStart(2,'0'),items=[{label:`近 ${SHOWCASE_YEARS} 年（按月）`,level:'year',anchor:0}];
  if(showcaseLevel!=='year'){const d=new Date(showcaseAnchor);items.push({label:`${d.getFullYear()} 年 ${d.getMonth()+1} 月（按日）`,level:'month',anchor:showcaseMonthStart(showcaseAnchor)});}
- if(showcaseLevel==='day'){const d=new Date(showcaseAnchor),pad=n=>String(n).padStart(2,'0');items.push({label:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}（按小时）`,level:'day',anchor:showcaseAnchor});}
+ if(showcaseLevel==='day'||showcaseLevel==='minute'){const d=new Date(showcaseAnchor);items.push({label:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}（按小时）`,level:'day',anchor:showcaseDayWindow(showcaseAnchor).start});}
+ if(showcaseLevel==='minute'){const d=new Date(showcaseAnchor);items.push({label:`${pad(d.getHours())}:00（每 2 分钟）`,level:'minute',anchor:showcaseMinuteWindow(showcaseAnchor).start});}
  return `<div class="showcase-crumbs">${items.map((it,i)=>`<button type="button" class="showcase-crumb${i===items.length-1?' active':''}" data-showcase-level="${it.level}" data-showcase-anchor="${it.anchor}">${it.label}</button>`).join('<span class="showcase-crumb-sep">›</span>')}</div>`;
 }
 // 拉取当前层级的时间窗聚合结果（服务端按小时聚合表统计，历史最长 3 年）
@@ -129,6 +133,7 @@ function showcaseMockValue(metric,deviceId,ts){
  const d=new Date(ts);
  const wave=showcaseLevel==='year'?Math.sin((d.getMonth()+1)/12*Math.PI*2)*0.5+Math.sin((d.getMonth()+1)/3.1)*0.25
   :showcaseLevel==='month'?Math.sin(d.getDate()/31*Math.PI*2)*0.35+Math.sin(d.getDate()/2.6)*0.3
+  :showcaseLevel==='minute'?Math.sin((d.getMinutes()+1)/60*Math.PI*2)*0.4+Math.sin((d.getMinutes()+1)/7)*0.25
   :Math.sin((d.getHours()+1)/4.2)*0.65+Math.sin((d.getHours()+1)/1.7)*0.2;
  const noise=(showcaseHash(`${deviceId}:${metric.key}:${ts}`)*2-1)*0.35;
  const v=Math.max(lo,Math.min(hi,mid+amp*(wave+noise*0.5)));
@@ -146,7 +151,7 @@ function showcaseDevicePicker(){
 function showcaseDevicePage(d){
  const s=deviceScene(d),metrics=s?s.metrics:[];
  const selected=showcaseMetricKeys.map(key=>metrics.find(m=>m.key===key)).filter(Boolean);
- return `<div class="showcase-root" id="showcase-root"><header class="showcase-head"><div><button class="showcase-back" id="showcase-back">${icon('arrow')} 返回设备列表</button><h1>${safe(d.name)}</h1><p>${safe(d.location||d.id)} · <span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span> · ${metrics.length} 项监测指标 · ${SHOWCASE_LEVELS[showcaseLevel].hint}${showcaseLevel==='day'?'':' · 点击数据点可继续下钻'}</p></div><div class="showcase-meta"><button class="secondary" id="showcase-present">⛶ 全屏演示</button><button class="secondary" id="showcase-refresh">↻ 刷新数据</button><span class="showcase-updated">更新于 ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}</span></div></header>${showcaseCrumbBar()}${metrics.length?`<div class="showcase-metric-tabs" role="group" aria-label="选择要展示的数据">${metrics.map(m=>{const cur=d.values[m.key],on=showcaseMetricKeys.includes(m.key);return `<button type="button" class="showcase-metric-tab${on?' active':''}" data-showcase-metric="${safe(m.key)}" aria-pressed="${on}">${icon(m.icon)}<span>${safe(m.name)}</span><b>${Number.isFinite(cur)?safe(cur):'—'}<small>${safe(m.unit||'')}</small></b>${on?'<i class="showcase-metric-check">✓</i>':''}</button>`;}).join('')}</div>${selected.length?`<div class="showcase-grid">${selected.map(m=>{const v=d.values[m.key],type=showcaseChartType(d.id,m.key),fresh=m.key===showcaseNewKey;return `<section class="showcase-card"><div class="showcase-card-head"><div class="showcase-card-label"><span class="showcase-card-title">${icon(m.icon)} ${safe(m.name)}</span><button type="button" class="showcase-card-switch" data-showcase-switch="${safe(m.key)}" title="切换图表类型">${SHOWCASE_TYPES[type]}</button></div><span class="showcase-card-now">${Number.isFinite(v)?safe(v):'—'} <small>${safe(m.unit||'')}</small></span></div><div class="showcase-chart${fresh?' is-new':''}" id="showcase-chart-${safe(m.key)}" tabindex="0" role="img" aria-label="${safe(m.name)}趋势图，点击可下钻查看" data-metric="${safe(m.key)}" data-chart-type="${type}"></div></section>`;}).join('')}</div>`:'<p class="dashboard-empty">请点击上方指标，选择要展示的数据。</p>'}`:'<p class="dashboard-empty">等待设备首次上报后显示指标。</p>'}</div>`;
+ return `<div class="showcase-root" id="showcase-root"><header class="showcase-head"><div><button class="showcase-back" id="showcase-back">${icon('arrow')} 返回设备列表</button><h1>${safe(d.name)}</h1><p>${safe(d.location||d.id)} · <span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span> · ${metrics.length} 项监测指标 · ${SHOWCASE_LEVELS[showcaseLevel].hint}${showcaseLevel==='minute'?'':' · 点击数据点可继续下钻'}</p></div><div class="showcase-meta"><button class="secondary" id="showcase-present">⛶ 全屏演示</button><button class="secondary" id="showcase-refresh">↻ 刷新数据</button><span class="showcase-updated">更新于 ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}</span></div></header>${showcaseCrumbBar()}${metrics.length?`<div class="showcase-metric-tabs" role="group" aria-label="选择要展示的数据">${metrics.map(m=>{const cur=d.values[m.key],on=showcaseMetricKeys.includes(m.key);return `<button type="button" class="showcase-metric-tab${on?' active':''}" data-showcase-metric="${safe(m.key)}" aria-pressed="${on}">${icon(m.icon)}<span>${safe(m.name)}</span><b>${Number.isFinite(cur)?safe(cur):'—'}<small>${safe(m.unit||'')}</small></b>${on?'<i class="showcase-metric-check">✓</i>':''}</button>`;}).join('')}</div>${selected.length?`<div class="showcase-grid">${selected.map(m=>{const v=d.values[m.key],type=showcaseChartType(d.id,m.key),fresh=m.key===showcaseNewKey;return `<section class="showcase-card"><div class="showcase-card-head"><div class="showcase-card-label"><span class="showcase-card-title">${icon(m.icon)} ${safe(m.name)}</span><button type="button" class="showcase-card-switch" data-showcase-switch="${safe(m.key)}" title="切换图表类型">${SHOWCASE_TYPES[type]}</button></div><span class="showcase-card-now">${Number.isFinite(v)?safe(v):'—'} <small>${safe(m.unit||'')}</small></span></div><div class="showcase-chart${fresh?' is-new':''}" id="showcase-chart-${safe(m.key)}" tabindex="0" role="img" aria-label="${safe(m.name)}趋势图，点击可下钻查看" data-metric="${safe(m.key)}" data-chart-type="${type}"></div></section>`;}).join('')}</div>`:'<p class="dashboard-empty">请点击上方指标，选择要展示的数据。</p>'}`:'<p class="dashboard-empty">等待设备首次上报后显示指标。</p>'}</div>`;
 }
 function showcasePage(){
  const raw=companyDevices().find(d=>d.id===showcaseDeviceId);
@@ -174,7 +179,7 @@ function showcaseOption(metric,color,type,min,max){
   tooltip:{trigger:'axis',axisPointer:{type:type==='bar'?'shadow':'line',lineStyle:{color:'#386f52',opacity:.4}},
    backgroundColor:'#ffffff',borderColor:'#dfe5df',textStyle:{color:'#23332a',fontSize:12},
    formatter:params=>{const list=(Array.isArray(params)?params:[params]).filter(p=>Number.isFinite(p.value));if(!list.length)return '';const hit=list[0],bad=hasRange&&(hit.value<min||hit.value>max),tone=bad?'#e03131':'#23332a';const dot=`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${bad?'#e03131':color};margin-right:6px"></span>`;return `<div style="color:${tone}">${hit.axisValue}<br/>${dot}${metric.name}：${hit.value} ${metric.unit||''}${bad?' <b>（超出范围）</b>':''}</div>`;}},
-  xAxis:{type:'category',boundaryGap:type==='bar',data:showcaseAxisLabels(),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:10,rotate:showcaseLevel==='day'?45:0,interval:showcaseLevel==='month'?1:0,hideOverlap:false,showMinLabel:true,showMaxLabel:true},splitLine:{show:false}},
+  xAxis:{type:'category',boundaryGap:type==='bar',data:showcaseAxisLabels(),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:10,rotate:showcaseLevel==='day'||showcaseLevel==='minute'?45:0,interval:showcaseLevel==='month'||showcaseLevel==='minute'?1:0,hideOverlap:false,showMinLabel:true,showMaxLabel:true},splitLine:{show:false}},
   yAxis:{type:'value',scale:true,axisLabel:{color:'#7a8a7d',fontSize:11},splitLine:{lineStyle:{color:'#eef2ee'}}},
   series:[type==='bar'
    ?{name:metric.name,type:'bar',barMaxWidth:14,itemStyle:{color,borderRadius:[4,4,0,0]},data:[]}
@@ -297,9 +302,9 @@ function bindShowcase(){
   const color=SHOWCASE_COLORS[idx%SHOWCASE_COLORS.length];
   const cfg=typeof metricConfig==='function'?metricConfig(s,d,m):m;
   const chart=echarts.init(el);chart.setOption(showcaseOption(m,color,showcaseChartType(raw.id,m.key),cfg.min,cfg.max));showcaseState.charts.push(chart);
-  // 点击图表任意位置下钻：年 → 该月（按日）；月 → 该日（按小时）
+  // 点击图表任意位置下钻：年 → 该月（按日）；月 → 该日（按小时）；日 → 该小时（每 2 分钟）
   el.onclick=ev=>{
-   if(showcaseLevel==='day')return;
+   if(showcaseLevel==='minute')return;
    const type=el.dataset.chartType||'line';
    if(type==='pie')return;
    const chart=echarts.getInstanceByDom(el);if(!chart)return;
@@ -308,7 +313,7 @@ function bindShowcase(){
    const index=Math.round(chart.convertFromPixel({xAxisIndex:0},point[0]));
    const starts=showcaseSlotStarts();
    if(!Number.isFinite(index)||index<0||index>=starts.length)return;
-   showcaseAnchor=starts[index];showcaseLevel=showcaseLevel==='year'?'month':'day';
+   showcaseAnchor=starts[index];showcaseLevel={year:'month',month:'day',day:'minute'}[showcaseLevel];
    showcaseState.summary=null;showcaseState.summaryKey='';
    const presenting=document.body.classList.contains('showcase-presenting');
    disposeShowcase();render();if(presenting)setShowcasePresent(true);
