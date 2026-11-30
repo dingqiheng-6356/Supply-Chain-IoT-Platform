@@ -423,7 +423,7 @@ class DeviceRegistry:
         except (ValueError, TypeError, OverflowError):
             raise RegistryError('请选择有效的统计范围（最多 3 年）与粒度。') from None
         if bucket == 'minute':
-            # 每 2 分钟一档：直接用小时内最多 60 条分钟读数计算，取真实上报
+            # 每分钟一档：直接用小时内最多 60 条分钟读数计算，取真实上报
             with self.connect() as db:
                 row = self.row(db, device_id)
                 self.authorize(user, row)
@@ -432,7 +432,7 @@ class DeviceRegistry:
                                   (device_id, start, end, time.time() - self.retention_days * 86400)).fetchall()
             sums = {}
             for item in rows:
-                slot = int(item['received'] // 120) * 120
+                slot = int(item['received'] // 60) * 60
                 bag = sums.setdefault(slot, {})
                 for key, value in self.numeric_metrics(item['payload']).items():
                     acc = bag.setdefault(key, [0.0, 0])

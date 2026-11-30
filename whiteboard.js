@@ -72,21 +72,21 @@ const SHOWCASE_TYPE_ORDER=['line','bar','pie'];
 const showcaseChartTypes=new Map();
 function showcaseChartType(deviceId,metricKey){return showcaseChartTypes.get(`${deviceId}|${metricKey}`)||'line';}
 // 时间下钻层级：年（按月，最多 3 年 36 个点）→ 月（按日）→ 日（按小时，24 个点）
-const SHOWCASE_LEVELS={year:{bucket:'month',hint:'近 3 年 · 每月均值'},month:{bucket:'day',hint:'当月 · 每日均值'},day:{bucket:'hour',hint:'当天 · 每小时均值'},minute:{bucket:'minute',hint:'该小时 · 每 2 分钟真实值'}};
+const SHOWCASE_LEVELS={year:{bucket:'month',hint:'近 3 年 · 每月均值'},month:{bucket:'day',hint:'当月 · 每日均值'},day:{bucket:'hour',hint:'当天 · 每小时均值'},minute:{bucket:'minute',hint:'该小时 · 每分钟真实值'}};
 const SHOWCASE_LEVEL_ORDER=['year','month','day','minute'];
 const SHOWCASE_YEARS=3;
 function showcaseMonthStart(ts){const d=new Date(ts);return new Date(d.getFullYear(),d.getMonth(),1).getTime();}
 function showcaseYearWindow(){const now=new Date();return {start:new Date(now.getFullYear(),now.getMonth()-(SHOWCASE_YEARS*12-1),1).getTime(),end:new Date(now.getFullYear(),now.getMonth()+1,1).getTime(),count:SHOWCASE_YEARS*12};}
 function showcaseMonthWindow(anchor){const d=new Date(anchor);const start=new Date(d.getFullYear(),d.getMonth(),1).getTime();return {start,end:new Date(d.getFullYear(),d.getMonth()+1,1).getTime(),count:Math.round((new Date(d.getFullYear(),d.getMonth()+1,1).getTime()-start)/86400000)};}
 function showcaseDayWindow(anchor){const d=new Date(anchor);const start=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();return {start,end:start+86400000,count:24};}
-// 小时视图：所选整点内按 2 分钟一档，共 30 个采样点
-function showcaseMinuteWindow(anchor){const start=Math.floor(anchor/3600000)*3600000;return {start,end:start+3600000,count:30};}
+// 小时视图：所选整点内按 1 分钟一档，共 60 个采样点
+function showcaseMinuteWindow(anchor){const start=Math.floor(anchor/3600000)*3600000;return {start,end:start+3600000,count:60};}
 function showcaseWindow(){return showcaseLevel==='year'?showcaseYearWindow():showcaseLevel==='month'?showcaseMonthWindow(showcaseAnchor):showcaseLevel==='minute'?showcaseMinuteWindow(showcaseAnchor):showcaseDayWindow(showcaseAnchor);}
 function showcaseSlotStarts(){
  const w=showcaseWindow(),out=[];
  if(showcaseLevel==='year'){const d=new Date(w.start);for(let i=0;i<w.count;i++)out.push(new Date(d.getFullYear(),d.getMonth()+i,1).getTime());}
  else if(showcaseLevel==='month'){for(let i=0;i<w.count;i++)out.push(w.start+i*86400000);}
- else if(showcaseLevel==='minute'){for(let i=0;i<w.count;i++)out.push(w.start+i*120000);}
+ else if(showcaseLevel==='minute'){for(let i=0;i<w.count;i++)out.push(w.start+i*60000);}
  else{for(let i=0;i<w.count;i++)out.push(w.start+i*3600000);}
  return out;
 }
@@ -98,7 +98,7 @@ function showcaseCrumbBar(){
  const pad=n=>String(n).padStart(2,'0'),items=[{label:`近 ${SHOWCASE_YEARS} 年（按月）`,level:'year',anchor:0}];
  if(showcaseLevel!=='year'){const d=new Date(showcaseAnchor);items.push({label:`${d.getFullYear()} 年 ${d.getMonth()+1} 月（按日）`,level:'month',anchor:showcaseMonthStart(showcaseAnchor)});}
  if(showcaseLevel==='day'||showcaseLevel==='minute'){const d=new Date(showcaseAnchor);items.push({label:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}（按小时）`,level:'day',anchor:showcaseDayWindow(showcaseAnchor).start});}
- if(showcaseLevel==='minute'){const d=new Date(showcaseAnchor);items.push({label:`${pad(d.getHours())}:00（每 2 分钟）`,level:'minute',anchor:showcaseMinuteWindow(showcaseAnchor).start});}
+ if(showcaseLevel==='minute'){const d=new Date(showcaseAnchor);items.push({label:`${pad(d.getHours())}:00（每分钟）`,level:'minute',anchor:showcaseMinuteWindow(showcaseAnchor).start});}
  return `<div class="showcase-crumbs">${items.map((it,i)=>`<button type="button" class="showcase-crumb${i===items.length-1?' active':''}" data-showcase-level="${it.level}" data-showcase-anchor="${it.anchor}">${it.label}</button>`).join('<span class="showcase-crumb-sep">›</span>')}</div>`;
 }
 // 拉取当前层级的时间窗聚合结果（服务端按小时聚合表统计，历史最长 3 年）
@@ -179,7 +179,7 @@ function showcaseOption(metric,color,type,min,max){
   tooltip:{trigger:'axis',axisPointer:{type:type==='bar'?'shadow':'line',lineStyle:{color:'#386f52',opacity:.4}},
    backgroundColor:'#ffffff',borderColor:'#dfe5df',textStyle:{color:'#23332a',fontSize:12},
    formatter:params=>{const list=(Array.isArray(params)?params:[params]).filter(p=>Number.isFinite(p.value));if(!list.length)return '';const hit=list[0],bad=hasRange&&(hit.value<min||hit.value>max),tone=bad?'#e03131':'#23332a';const dot=`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${bad?'#e03131':color};margin-right:6px"></span>`;return `<div style="color:${tone}">${hit.axisValue}<br/>${dot}${metric.name}：${hit.value} ${metric.unit||''}${bad?' <b>（超出范围）</b>':''}</div>`;}},
-  xAxis:{type:'category',boundaryGap:type==='bar',data:showcaseAxisLabels(),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:10,rotate:showcaseLevel==='day'||showcaseLevel==='minute'?45:0,interval:showcaseLevel==='month'||showcaseLevel==='minute'?1:0,hideOverlap:false,showMinLabel:true,showMaxLabel:true},splitLine:{show:false}},
+  xAxis:{type:'category',boundaryGap:type==='bar',data:showcaseAxisLabels(),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:10,rotate:showcaseLevel==='day'||showcaseLevel==='minute'?45:0,interval:showcaseLevel==='minute'?2:showcaseLevel==='month'?1:0,hideOverlap:false,showMinLabel:true,showMaxLabel:true},splitLine:{show:false}},
   yAxis:{type:'value',scale:true,axisLabel:{color:'#7a8a7d',fontSize:11},splitLine:{lineStyle:{color:'#eef2ee'}}},
   series:[type==='bar'
    ?{name:metric.name,type:'bar',barMaxWidth:14,itemStyle:{color,borderRadius:[4,4,0,0]},data:[]}
