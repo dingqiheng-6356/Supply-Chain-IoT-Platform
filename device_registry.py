@@ -417,11 +417,29 @@ class DeviceRegistry:
         formats = {'month': '%Y-%m', 'day': '%Y-%m-%d', 'hour': '%Y-%m-%d %H'}
         try:
             start, end = float(start), float(end)
-            if bucket not in ('minute', *formats) or not all(map(math.isfinite, (start, end))) \
+            if bucket not in ('minute', 'day2', *formats) or not all(map(math.isfinite, (start, end))) \
                     or start < 0 or end <= start or end - start > 366 * 86400 * 3:
                 raise ValueError
         except (ValueError, TypeError, OverflowError):
             raise RegistryError('请选择有效的统计范围（最多 3 年）与粒度。') from None
+        if bucket == 'day2':
+            # 每 2 天一档：从区间起点开始配对，30 天的月份得到 15 个采样点
+            step = 172800
+            with self.connect() as db:
+                row = self.row(db, device_id)
+                self.authorize(user, row)
+                since = time.time() - self.hourly_retention_days * 86400
+                rows = db.execute(
+                    'SELECT CAST((hour - ?) / ? AS INTEGER) AS slot, metric, SUM(total) AS total, SUM(n) AS n '
+                    'FROM readings_hourly WHERE device=? AND hour>=? AND hour<=? GROUP BY slot, metric HAVING n>0',
+                    (start, step, device_id, max(start, since), end)).fetchall()
+            sums = {}
+            for item in rows:
+                slot = int(start) + int(item['slot']) * step
+                sums.setdefault(slot, {})[item['metric']] = {'avg': round(item['total'] / item['n'], 2), 'n': item['n']}
+            return {'bucket': 'day2', 'retentionDays': self.hourly_retention_days,
+                    'slots': [{'label': time.strftime('%m-%d', time.localtime(slot)), 'start': slot, 'metrics': bag}
+                              for slot, bag in sorted(sums.items())]}
         if bucket == 'minute':
             # 每分钟一档：直接用小时内最多 60 条分钟读数计算，取真实上报
             with self.connect() as db:
