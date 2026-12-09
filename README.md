@@ -8,7 +8,7 @@
 
 后端已部署到云服务器（Ubuntu 22.04 + systemd + Nginx）可访问：
 
-**👉 http://124.222.144.15/** 
+**👉 http://47.83.133.210/**
 
 [供应链物联网平台-页面清单与权限矩阵.pptx](https://github.com/user-attachments/files/35002056/-.pptx)
 
