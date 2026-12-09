@@ -64,6 +64,8 @@ class DeviceRegistry:
         self.whiteboards = WhiteboardStore(self)
         from news_store import NewsStore
         self.news = NewsStore(self)
+        from manual_data import ManualDataStore
+        self.manual_data = ManualDataStore(self)
         self._backfill_hourly()
 
     @contextmanager

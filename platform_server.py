@@ -243,6 +243,16 @@ class PlatformHandler(Handler):
                 user = self.user()
                 config, secret = registry.create(user, self.body())
                 self.respond({'device': config, 'connection': self.device_connection(config, secret)}, 201)
+            elif method in ('GET', 'POST') and path.startswith('/api/devices/') and path.endswith('/manual-data'):
+                parts = path.split('/')
+                if len(parts) != 5:
+                    raise RegistryError('接口不存在。', 404)
+                if method == 'POST':
+                    self.respond(registry.manual_data.create(self.user(), unquote(parts[3]), self.body()), 201)
+                else:
+                    query = parse_qs(urlsplit(self.path).query)
+                    self.respond(registry.manual_data.list(self.user(), unquote(parts[3]),
+                                 query.get('start', [None])[0], query.get('end', [None])[0]))
             elif method == 'GET' and path.startswith('/api/devices/') and path.endswith('/history'):
                 parts=path.split('/')
                 if len(parts)!=5:

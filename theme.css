@@ -1051,3 +1051,5 @@ button.ov-metric:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(17
 .showcase-crumb:hover{border-color:#386f52}
 .showcase-crumb.active{background:#386f52;border-color:#386f52;color:#ffffff}
 .showcase-crumb-sep{color:#b7c3ba;font-size:12px}
+
+.manual-dialog{width:min(620px,calc(100% - 32px));max-height:85vh;overflow:auto;border:0;border-radius:16px;padding:28px;color:#253753;box-shadow:0 24px 80px #0004}.manual-dialog::backdrop{background:#14263880}.manual-dialog label{display:block;margin:12px 0}.manual-dialog input,.manual-dialog textarea{width:100%;box-sizing:border-box;margin-top:6px}.manual-dialog .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}#manual-query{display:flex;align-items:end;gap:16px;padding:16px;flex-wrap:wrap}#manual-results{padding:0 16px 16px}

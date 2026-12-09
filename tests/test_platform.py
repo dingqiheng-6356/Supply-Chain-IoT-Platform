@@ -75,6 +75,34 @@ class PlatformTest(unittest.TestCase):
         self.assertNotIn('passwordHash', data['user'])
         return cookie.split(';')[0]
 
+    def test_manual_interval_records(self):
+        cookie = self.login('developer')
+        self.create(cookie, 'manual-test-device')
+        path = '/api/devices/manual-test-device/manual-data'
+        day = 86400
+        # Old records survive telemetry retention; future intervals save immediately.
+        for start in (time.time() - 400 * day, time.time() + 2 * day):
+            payload = {'start': start, 'end': start + 2 * day,
+                       'values': {'温度（℃）': 25}, 'note': '教学记录'}
+            self.assertEqual(self.request('POST', path, payload, cookie)[0], 201)
+            status, result, _ = self.request('GET', f'{path}?start={start+day}&end={start+2*day}', cookie=cookie)
+            self.assertEqual(status, 200)
+            self.assertEqual(result['records'][0]['values']['温度（℃）'], 25)
+            self.assertEqual(self.request('POST', path, payload, self.login('customer'))[0], 403)
+            self.assertEqual(self.request('GET', f'{path}?start={start}&end={start+day}',
+                                          cookie=self.login('developer_other'))[0], 403)
+        with self.registry.connect() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM readings WHERE device=?',
+                                       ('manual-test-device',)).fetchone()[0], 0)
+        for values in ({}, {'温度': True}, {'温度': '25'}):
+            self.assertEqual(self.request('POST', path, {**payload, 'values': values}, cookie)[0], 400)
+        self.assertEqual(self.request('POST', path, {**payload, 'end': payload['start']}, cookie)[0], 400)
+        self.assertEqual(self.request('GET', path)[0], 401)
+        restarted = DeviceRegistry(self.root / 'platform.sqlite3', self.root)
+        user = self.registry.account('developer', '123456')
+        self.assertEqual(len(restarted.manual_data.list(user, 'manual-test-device',
+                                                       payload['start'], payload['end'])['records']), 1)
+
     def create(self, cookie, device_id):
         status, data, _ = self.request('POST', '/api/devices', {
             'id': device_id, 'name': '猪舍环境终端', 'sceneId': 'pig-house', 'location': '3 号猪舍',
