@@ -522,4 +522,31 @@ body.showcase-presenting .showcase-chart{flex:1;height:auto;min-height:0}
 .board-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:8px 14px;border-radius:10px;background:rgba(47,125,92,.10);font-size:12px;color:#2f5c44;font-weight:600}
 @media (max-width:1100px){.board-grid{grid-template-columns:1fr 1fr}.board-map-card{grid-column:1/-1;order:-1;min-height:380px}.board-map{min-height:300px}}
 @media (max-width:720px){.board-grid{grid-template-columns:1fr}.board-map-card{min-height:340px}.board-map{min-height:260px}.board-chart{height:180px}.board-top{justify-content:center}}
+.board-heading{display:flex;align-items:center;gap:12px;min-width:0}
+.board-back{display:inline-flex;align-items:center;gap:5px;padding:8px 14px;border:1px solid #cfe3d6;border-radius:999px;background:rgba(255,255,255,.85);color:#2f7d5c;font-size:12px;font-weight:700;cursor:pointer;transition:background .18s,border-color .18s;flex-shrink:0}
+.board-back>.icon{width:14px;height:14px;transform:rotate(180deg)}
+.board-back:hover{background:#fff;border-color:#386f52}
+
+/* ===== 大屏模板选择页：模板一可进入，其余待开发 ===== */
+.board-templates-page{background:linear-gradient(160deg,#f2faf5 0%,#e3f3ea 100%);border-radius:18px;padding:22px 22px 26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 10px 30px rgba(47,125,92,.10)}
+.board-templates-head{margin-bottom:18px}
+.board-templates-head h1{margin:4px 0 6px;font-size:22px;color:#1f4632;letter-spacing:1px}
+.board-templates-head p{margin:0;font-size:13px;color:#5c6b60}
+.board-templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
+.board-template-card{position:relative;display:flex;flex-direction:column;gap:10px;text-align:left;background:rgba(255,255,255,.92);border:1px solid #e2ece4;border-radius:14px;padding:14px;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s;font:inherit}
+.board-template-card:hover{border-color:#386f52;box-shadow:0 8px 22px rgba(56,111,82,.14);transform:translateY(-2px)}
+.board-template-card:disabled{cursor:not-allowed;background:rgba(246,248,246,.9)}
+.board-template-card:disabled:hover{border-color:#e2ece4;box-shadow:none;transform:none}
+.board-template-preview{display:grid;grid-template-columns:1fr 1.7fr 1fr;grid-template-rows:1fr 1fr;gap:5px;height:104px;border-radius:10px;background:linear-gradient(160deg,#e7f6ec,#bfe7cf);padding:10px}
+.board-template-preview i{border-radius:4px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(31,70,50,.12)}
+.board-template-preview .p-map{grid-row:1/3;grid-column:2;background:linear-gradient(135deg,#8fd6ae,#4ea183)}
+.board-template-preview.pending{background:linear-gradient(160deg,#eef1ee,#dde4de);filter:grayscale(1);opacity:.75}
+.board-template-preview.pending .p-map{background:linear-gradient(135deg,#c7d0c9,#a9b4ac)}
+.board-template-meta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.board-template-meta strong{font-size:15px;color:#1f4632}
+.board-template-meta small{font-size:12px;color:#7a8a7d}
+.board-template-card:disabled .board-template-meta strong{color:#8a9a8d}
+.board-template-badge{position:absolute;top:10px;right:10px;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px}
+.board-template-badge.ok{color:#fff;background:linear-gradient(135deg,#2f7d5c,#3aa076);box-shadow:0 2px 8px rgba(47,125,92,.3)}
+.board-template-badge.soon{color:#8a9a8d;background:#eef1ee;border:1px solid #dbe2db}
 

@@ -64,6 +64,7 @@ function wbCanvasHtml(editing=false){const doc=wbState.current.document,c=doc.ca
 const showcaseState={charts:[],observer:null,timer:null,baseByKey:new Map(),loadingKey:'',summaryKey:'',summary:null};
 let showcaseDeviceId=null,showcaseMetricKeys=[],showcaseMetricOwner='',showcaseNewKey='';
 let showcaseTab='screen'; // 数据展示分两页：监测大屏（第一页，默认）与原设备图表页
+let boardTemplate=null; // 监测大屏内的模板：null=模板选择页，'green'=模板一（清新绿）
 // 逐级下钻：年（按月均值）→ 月（按日均值）→ 日（按小时均值）
 let showcaseLevel='year',showcaseAnchor=0;
 const SHOWCASE_COLORS=['#386f52','#547ee8','#2aa198','#d98e32','#7c6bd6','#c96a8a','#4e7a4c','#e03131'];
@@ -201,10 +202,23 @@ function boardSensorHtml(){
   return `<div class="board-sensor-row"><span class="board-dot ${color}" title="${safe(label)}"></span><strong>${safe(d.name)}</strong><span class="board-sensor-vals">${(s?.metrics||[]).map(m=>{const v=d.values?.[m.key],c=metricConfig(s,d,m),bad=Number.isFinite(v)&&Number.isFinite(c.min)&&Number.isFinite(c.max)&&(v<c.min||v>c.max);return `<i>${safe(m.name)} <b class="${bad?'bad':''}">${Number.isFinite(v)?safe(v):'—'}${safe(m.unit||'')}</b></i>`;}).join('')||'<i>暂无数据</i>'}</span></div>`;
  }).join('')||'<p class="board-more">暂无设备。</p>';
 }
+const BOARD_TEMPLATES=[
+ {id:'green',name:'模板一',desc:'清新绿 · 环境监测',available:true},
+ {id:'t2',name:'模板二',desc:'科技蓝 · 敬请期待',available:false},
+ {id:'t3',name:'模板三',desc:'暗夜黑金 · 敬请期待',available:false},
+ {id:'t4',name:'模板四',desc:'暖橙牧场 · 敬请期待',available:false},
+ {id:'t5',name:'模板五',desc:'靛蓝海洋 · 敬请期待',available:false},
+ {id:'t6',name:'模板六',desc:'青竹翠影 · 敬请期待',available:false},
+ {id:'t7',name:'模板七',desc:'樱粉田园 · 敬请期待',available:false},
+ {id:'t8',name:'模板八',desc:'灰白简约 · 敬请期待',available:false},
+];
+function boardTemplatePage(){
+ return `<div class="board-templates-page"><header class="board-templates-head"><div><span class="board-kicker">TEMPLATE GALLERY</span><h1>选择大屏模板</h1><p>目前提供 1 套模板，更多风格持续开发中</p></div></header><div class="board-templates">${BOARD_TEMPLATES.map(t=>`<button type="button" class="board-template-card${t.available?' available':''}" data-board-template="${t.available?t.id:''}" ${t.available?'':'disabled aria-disabled="true"'}><span class="board-template-preview${t.available?'':' pending'}"><i class="p-side"></i><i class="p-side"></i><i class="p-map"></i><i class="p-side"></i><i class="p-side"></i></span><span class="board-template-meta"><strong>${t.name}</strong><small>${t.desc}</small></span>${t.available?'<span class="board-template-badge ok">点击进入</span>':'<span class="board-template-badge soon">待开发</span>'}</button>`).join('')}</div></div>`;
+}
 function boardScreenPage(){
  const {list,online}=boardStatusList(),groups=boardHouseGroups(list),rows=boardAlarmRows(),metrics=boardMetricRows();
  const updated=new Date().toLocaleTimeString('zh-CN',{hour12:false});
- return `<div class="board-screen"><header class="board-top"><div class="board-title"><i></i><div><span class="board-kicker">LIVE MONITORING</span><h1>智慧牧场 · 环境监测大屏</h1></div></div><div class="board-kpis">${[['device','设备总数',list.length],['eye','在线设备',online.length],['bell','数据告警',rows.length]].map(([ic,label,value])=>`<div class="board-kpi"><span class="board-kpi-icon">${icon(ic)}</span><b>${value}</b><small>${label}</small></div>`).join('')}</div></header><div class="board-grid"><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('device')} 设备总数</h2><span>共 ${list.length} 台</span></div><div class="board-chart" id="board-house-chart" role="img" aria-label="各猪舍设备状态统计"></div></section><section class="board-card"><div class="board-card-head"><h2>${icon('temperature')} 传感器数据</h2><span>全公司均值</span></div><div class="board-chart" id="board-metric-chart" role="img" aria-label="传感器均值统计"></div></section></div><section class="board-card board-map-card"><div class="board-card-head"><h2>${icon('grid')} 地图 · 采集点分布</h2><span>${groups.length} 个区域</span></div><div class="device-map board-map" id="device-map" data-map-style="amap://styles/fresh" data-map-state="loading"><span class="device-map-status">正在加载高德地图…</span></div><div class="board-legend"><span><i class="normal"></i>正常</span><span><i class="warn"></i>告警</span><span><i class="off"></i>离线</span></div></section><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('bell')} 警告</h2><span>${rows.length} 项</span></div><div class="board-alarm-list" id="board-alarm-list">${boardAlarmHtml(rows)}</div></section><section class="board-card"><div class="board-card-head"><h2>${icon('task')} 传感器数据</h2><span>实时读数</span></div><div class="board-sensor-list" id="board-sensor-list">${boardSensorHtml()}</div></section></div></div><footer class="board-footer"><span>${safe(company()?.name||'')} · ${metrics.map(m=>safe(m.name)).join(' / ')||'环境监测'}</span><span>数据更新于 ${updated}</span></footer></div>`;
+ return `<div class="board-screen"><header class="board-top"><div class="board-heading"><button type="button" class="board-back" data-board-back title="返回模板选择">${icon('arrow')}<span>模板</span></button><div class="board-title"><i></i><div><span class="board-kicker">LIVE MONITORING</span><h1>智慧牧场 · 环境监测大屏</h1></div></div></div><div class="board-kpis">${[['device','设备总数',list.length],['eye','在线设备',online.length],['bell','数据告警',rows.length]].map(([ic,label,value])=>`<div class="board-kpi"><span class="board-kpi-icon">${icon(ic)}</span><b>${value}</b><small>${label}</small></div>`).join('')}</div></header><div class="board-grid"><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('device')} 设备总数</h2><span>共 ${list.length} 台</span></div><div class="board-chart" id="board-house-chart" role="img" aria-label="各猪舍设备状态统计"></div></section><section class="board-card"><div class="board-card-head"><h2>${icon('temperature')} 传感器数据</h2><span>全公司均值</span></div><div class="board-chart" id="board-metric-chart" role="img" aria-label="传感器均值统计"></div></section></div><section class="board-card board-map-card"><div class="board-card-head"><h2>${icon('grid')} 地图 · 采集点分布</h2><span>${groups.length} 个区域</span></div><div class="device-map board-map" id="device-map" data-map-style="amap://styles/fresh" data-map-state="loading"><span class="device-map-status">正在加载高德地图…</span></div><div class="board-legend"><span><i class="normal"></i>正常</span><span><i class="warn"></i>告警</span><span><i class="off"></i>离线</span></div></section><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('bell')} 警告</h2><span>${rows.length} 项</span></div><div class="board-alarm-list" id="board-alarm-list">${boardAlarmHtml(rows)}</div></section><section class="board-card"><div class="board-card-head"><h2>${icon('task')} 传感器数据</h2><span>实时读数</span></div><div class="board-sensor-list" id="board-sensor-list">${boardSensorHtml()}</div></section></div></div><footer class="board-footer"><span>${safe(company()?.name||'')} · ${metrics.map(m=>safe(m.name)).join(' / ')||'环境监测'}</span><span>数据更新于 ${updated}</span></footer></div>`;
 }
 const boardState={charts:[],observer:null,timer:null};
 function disposeBoardScreen(){
@@ -217,6 +231,9 @@ function bindBoardScreen(){
  disposeShowcase();
  const root=document.querySelector('#showcase-root');if(!root)return;
  root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;disposeBoardScreen();render();});
+ // 模板选择：仅可用模板可点击；返回按钮回到模板选择页
+ root.querySelectorAll('[data-board-template]').forEach(b=>b.onclick=()=>{if(!b.dataset.boardTemplate)return;boardTemplate=b.dataset.boardTemplate;disposeBoardScreen();render();});
+ const back=root.querySelector('[data-board-back]');if(back)back.onclick=()=>{boardTemplate=null;disposeBoardScreen();render();};
  if(!window.echarts)return;
  const {list}=boardStatusList(),groups=boardHouseGroups(list),rows=boardMetricRows();
  const houseEl=document.querySelector('#board-house-chart');
@@ -271,7 +288,7 @@ function showcaseDevicePage(d){
 }
 function showcasePage(){
  const tab=boardTabBar();
- if(showcaseTab==='screen')return `<div class="showcase-root" id="showcase-root">${tab}${boardScreenPage()}</div>`;
+ if(showcaseTab==='screen')return `<div class="showcase-root" id="showcase-root">${tab}${boardTemplate?boardScreenPage():boardTemplatePage()}</div>`;
  const raw=companyDevices().find(d=>d.id===showcaseDeviceId);
  if(!raw){showcaseDeviceId=null;return `<div class="showcase-root" id="showcase-root">${tab}${showcaseDevicePicker()}</div>`;}
  if(showcaseMetricOwner!==raw.id){showcaseMetricOwner=raw.id;showcaseMetricKeys=[];showcaseNewKey='';showcaseLevel='year';showcaseAnchor=0;showcaseState.summary=null;showcaseState.summaryKey='';}
