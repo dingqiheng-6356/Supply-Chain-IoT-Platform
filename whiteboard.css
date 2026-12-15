@@ -526,6 +526,28 @@ body.showcase-presenting .showcase-chart{flex:1;height:auto;min-height:0}
 .board-back{display:inline-flex;align-items:center;gap:5px;padding:8px 14px;border:1px solid #cfe3d6;border-radius:999px;background:rgba(255,255,255,.85);color:#2f7d5c;font-size:12px;font-weight:700;cursor:pointer;transition:background .18s,border-color .18s;flex-shrink:0}
 .board-back>.icon{width:14px;height:14px;transform:rotate(180deg)}
 .board-back:hover{background:#fff;border-color:#386f52}
+.board-present-btn{padding:8px 16px;border:1px solid #cfe3d6;border-radius:999px;background:rgba(255,255,255,.85);color:#2f7d5c;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:background .18s,border-color .18s}
+.board-present-btn:hover{background:#fff;border-color:#386f52}
+
+/* ===== 大屏全屏演示：隐藏导航铺满整屏，网格与图表自适应拉伸 ===== */
+body.board-presenting{overflow:hidden}
+body.board-presenting .sidebar,body.board-presenting .topbar{display:none!important}
+body.board-presenting .main-shell{padding-top:0!important}
+body.board-presenting .main-content{max-width:none;width:100%;margin:0;padding:0;animation:none}
+body.board-presenting .showcase-root{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;background:#eef3ea;padding:14px 18px 12px}
+body.board-presenting .board-tabs{display:none}
+body.board-presenting .board-screen{flex:1;display:flex;flex-direction:column;min-height:0;padding:14px 16px 10px}
+body.board-presenting .board-top{flex-shrink:0}
+body.board-presenting .board-back{display:none}
+body.board-presenting .board-grid{flex:1;min-height:0;grid-template-columns:minmax(250px,26%) minmax(0,1fr) minmax(250px,26%);grid-auto-rows:minmax(0,1fr)}
+body.board-presenting .board-col{gap:12px}
+body.board-presenting .board-card{min-height:0;padding:10px 12px 12px}
+body.board-presenting .board-chart{flex:1;min-height:0;height:auto}
+body.board-presenting .board-map-card{min-height:0}
+body.board-presenting .board-map{flex:1;min-height:0}
+body.board-presenting .board-alarm-list,body.board-presenting .board-sensor-list{flex:1;min-height:0;max-height:none}
+body.board-presenting .board-footer{flex-shrink:0;margin-top:10px}
+@media (max-width:900px){body.board-presenting .showcase-root{overflow:auto}body.board-presenting .board-grid{grid-template-columns:1fr 1fr;grid-auto-rows:auto}body.board-presenting .board-map-card{grid-column:1/-1;order:-1;min-height:300px}}
 
 /* ===== 大屏模板选择页：模板一可进入，其余待开发 ===== */
 .board-templates-page{background:linear-gradient(160deg,#f2faf5 0%,#e3f3ea 100%);border-radius:18px;padding:22px 22px 26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 10px 30px rgba(47,125,92,.10)}

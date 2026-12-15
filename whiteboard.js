@@ -218,7 +218,7 @@ function boardTemplatePage(){
 function boardScreenPage(){
  const {list,online}=boardStatusList(),groups=boardHouseGroups(list),rows=boardAlarmRows(),metrics=boardMetricRows();
  const updated=new Date().toLocaleTimeString('zh-CN',{hour12:false});
- return `<div class="board-screen"><header class="board-top"><div class="board-heading"><button type="button" class="board-back" data-board-back title="返回模板选择">${icon('arrow')}<span>模板</span></button><div class="board-title"><i></i><div><span class="board-kicker">LIVE MONITORING</span><h1>智慧牧场 · 环境监测大屏</h1></div></div></div><div class="board-kpis">${[['device','设备总数',list.length],['eye','在线设备',online.length],['bell','数据告警',rows.length]].map(([ic,label,value])=>`<div class="board-kpi"><span class="board-kpi-icon">${icon(ic)}</span><b>${value}</b><small>${label}</small></div>`).join('')}</div></header><div class="board-grid"><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('device')} 设备总数</h2><span>共 ${list.length} 台</span></div><div class="board-chart" id="board-house-chart" role="img" aria-label="各猪舍设备状态统计"></div></section><section class="board-card"><div class="board-card-head"><h2>${icon('temperature')} 传感器数据</h2><span>全公司均值</span></div><div class="board-chart" id="board-metric-chart" role="img" aria-label="传感器均值统计"></div></section></div><section class="board-card board-map-card"><div class="board-card-head"><h2>${icon('grid')} 地图 · 采集点分布</h2><span>${groups.length} 个区域</span></div><div class="device-map board-map" id="device-map" data-map-style="amap://styles/fresh" data-map-state="loading"><span class="device-map-status">正在加载高德地图…</span></div><div class="board-legend"><span><i class="normal"></i>正常</span><span><i class="warn"></i>告警</span><span><i class="off"></i>离线</span></div></section><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('bell')} 警告</h2><span>${rows.length} 项</span></div><div class="board-alarm-list" id="board-alarm-list">${boardAlarmHtml(rows)}</div></section><section class="board-card"><div class="board-card-head"><h2>${icon('task')} 传感器数据</h2><span>实时读数</span></div><div class="board-sensor-list" id="board-sensor-list">${boardSensorHtml()}</div></section></div></div><footer class="board-footer"><span>${safe(company()?.name||'')} · ${metrics.map(m=>safe(m.name)).join(' / ')||'环境监测'}</span><span>数据更新于 ${updated}</span></footer></div>`;
+ return `<div class="board-screen"><header class="board-top"><div class="board-heading"><button type="button" class="board-back" data-board-back title="返回模板选择">${icon('arrow')}<span>模板</span></button><div class="board-title"><i></i><div><span class="board-kicker">LIVE MONITORING</span><h1>智慧牧场 · 环境监测大屏</h1></div></div><button type="button" class="board-present-btn" id="board-present">⛶ 全屏演示</button></div><div class="board-kpis">${[['device','设备总数',list.length],['eye','在线设备',online.length],['bell','数据告警',rows.length]].map(([ic,label,value])=>`<div class="board-kpi"><span class="board-kpi-icon">${icon(ic)}</span><b>${value}</b><small>${label}</small></div>`).join('')}</div></header><div class="board-grid"><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('device')} 设备总数</h2><span>共 ${list.length} 台</span></div><div class="board-chart" id="board-house-chart" role="img" aria-label="各猪舍设备状态统计"></div></section><section class="board-card"><div class="board-card-head"><h2>${icon('temperature')} 传感器数据</h2><span>全公司均值</span></div><div class="board-chart" id="board-metric-chart" role="img" aria-label="传感器均值统计"></div></section></div><section class="board-card board-map-card"><div class="board-card-head"><h2>${icon('grid')} 地图 · 采集点分布</h2><span>${groups.length} 个区域</span></div><div class="device-map board-map" id="device-map" data-map-style="amap://styles/fresh" data-map-state="loading"><span class="device-map-status">正在加载高德地图…</span></div><div class="board-legend"><span><i class="normal"></i>正常</span><span><i class="warn"></i>告警</span><span><i class="off"></i>离线</span></div></section><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('bell')} 警告</h2><span>${rows.length} 项</span></div><div class="board-alarm-list" id="board-alarm-list">${boardAlarmHtml(rows)}</div></section><section class="board-card"><div class="board-card-head"><h2>${icon('task')} 传感器数据</h2><span>实时读数</span></div><div class="board-sensor-list" id="board-sensor-list">${boardSensorHtml()}</div></section></div></div><footer class="board-footer"><span>${safe(company()?.name||'')} · ${metrics.map(m=>safe(m.name)).join(' / ')||'环境监测'}</span><span>数据更新于 ${updated}</span></footer></div>`;
 }
 const boardState={charts:[],observer:null,timer:null};
 function disposeBoardScreen(){
@@ -226,6 +226,17 @@ function disposeBoardScreen(){
  boardState.observer?.disconnect();boardState.observer=null;
  for(const c of boardState.charts)try{c.dispose();}catch{}
  boardState.charts=[];
+ // 离开大屏时退出全屏演示，避免残留铺满状态
+ if(document.body.classList.contains('board-presenting'))setBoardPresent(false);
+}
+// 大屏 PPT 式全屏演示：隐藏导航铺满整屏，图表随窗口自适应拉伸
+function setBoardPresent(on){
+ document.body.classList.toggle('board-presenting',on);
+ const btn=document.querySelector('#board-present');
+ if(btn)btn.textContent=on?'✕ 退出演示':'⛶ 全屏演示';
+ if(on){const el=document.documentElement;if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});}
+ else if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+ setTimeout(()=>{for(const c of boardState.charts)try{c.resize();}catch{}},80);
 }
 function bindBoardScreen(){
  disposeShowcase();
@@ -234,6 +245,8 @@ function bindBoardScreen(){
  // 模板选择：仅可用模板可点击；返回按钮回到模板选择页
  root.querySelectorAll('[data-board-template]').forEach(b=>b.onclick=()=>{if(!b.dataset.boardTemplate)return;boardTemplate=b.dataset.boardTemplate;disposeBoardScreen();render();});
  const back=root.querySelector('[data-board-back]');if(back)back.onclick=()=>{boardTemplate=null;disposeBoardScreen();render();};
+ const present=root.querySelector('#board-present');
+ if(present){present.textContent=document.body.classList.contains('board-presenting')?'✕ 退出演示':'⛶ 全屏演示';present.onclick=()=>setBoardPresent(!document.body.classList.contains('board-presenting'));}
  if(!window.echarts)return;
  const {list}=boardStatusList(),groups=boardHouseGroups(list),rows=boardMetricRows();
  const houseEl=document.querySelector('#board-house-chart');
@@ -343,6 +356,7 @@ function setShowcasePresent(on){
 }
 document.addEventListener('fullscreenchange',()=>{
  if(!document.fullscreenElement&&document.body.classList.contains('showcase-presenting'))setShowcasePresent(false);
+ if(!document.fullscreenElement&&document.body.classList.contains('board-presenting'))setBoardPresent(false);
 });
 // 用当前层级的聚合结果渲染：真实均值优先，缺失槽位用模拟数据补齐；无新数据不重绘
 function showcaseSync(){
