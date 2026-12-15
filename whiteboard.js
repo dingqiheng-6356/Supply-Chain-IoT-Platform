@@ -63,6 +63,7 @@ function wbCanvasHtml(editing=false){const doc=wbState.current.document,c=doc.ca
 /* ===== 数据展示：先选设备，再展示该设备信息与各指标折线图（近 2 天 + 实时增量） ===== */
 const showcaseState={charts:[],observer:null,timer:null,baseByKey:new Map(),loadingKey:'',summaryKey:'',summary:null};
 let showcaseDeviceId=null,showcaseMetricKeys=[],showcaseMetricOwner='',showcaseNewKey='';
+let showcaseTab='screen'; // 数据展示分两页：监测大屏（第一页，默认）与原设备图表页
 // 逐级下钻：年（按月均值）→ 月（按日均值）→ 日（按小时均值）
 let showcaseLevel='year',showcaseAnchor=0;
 const SHOWCASE_COLORS=['#386f52','#547ee8','#2aa198','#d98e32','#7c6bd6','#c96a8a','#4e7a4c','#e03131'];
@@ -144,22 +145,139 @@ function showcaseLivePoints(d,metric){
  vals.forEach((v,i)=>{if(!Number.isFinite(v))return;const t=times[i]?new Date(times[i]).getTime():Date.now()-(vals.length-1-i)*30000;out.push([t,v]);});
  return out;
 }
+/* ===== 监测大屏：图一模块布局（设备总数 / 警告 / 地图 / 传感器数据×2）× 清新绿大屏风格 ===== */
+function boardTabBar(){
+ const tabs=[['screen','grid','监测大屏'],['charts','eye','数据展示']];
+ return `<div class="board-tabs" role="tablist" aria-label="数据展示视图">${tabs.map(([id,ic,label])=>`<button type="button" role="tab" aria-selected="${showcaseTab===id}" class="board-tab${showcaseTab===id?' active':''}" data-board-tab="${id}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>`;
+}
+function boardStatusList(){
+ // 与设备管理页 status() 同口径：正常 / 预警 / 离线 / 待激活
+ const list=companyDevices().map(d=>effective(d));
+ const online=list.filter(d=>d.online);
+ const warning=online.filter(d=>alarms(deviceScene(d),d).length);
+ const pending=list.filter(d=>!d.online&&d.provisioned&&!d.lastSeen);
+ const offline=list.filter(d=>!d.online&&!(d.provisioned&&!d.lastSeen));
+ return {list,online,warning,pending,offline};
+}
+function boardHouseGroups(list){
+ // 按安装位置的猪舍前缀分组：「1 号猪舍 · 东侧」→「1 号猪舍」
+ const map=new Map();
+ for(const d of list){const house=(d.location||'未分区').split('·')[0].trim()||'未分区';if(!map.has(house))map.set(house,[]);map.get(house).push(d);}
+ return [...map.entries()].map(([name,devices])=>({name,devices}));
+}
+function boardMetrics(){
+ // 汇总本公司全部场景的监测指标（按 key 去重）
+ const out=new Map();
+ for(const raw of companyDevices()){const s=deviceScene(effective(raw));(s?.metrics||[]).forEach(m=>{if(!out.has(m.key))out.set(m.key,{...m});});}
+ return [...out.values()];
+}
+function boardAlarmRows(){
+ return boardStatusList().warning.flatMap(d=>{const s=deviceScene(d);return alarms(s,d).map(m=>({device:d,metric:m,cfg:metricConfig(s,d,m)}));});
+}
+function boardMetricRows(){
+ const list=boardStatusList().list;
+ return boardMetrics().map(m=>{
+  const vals=list.filter(d=>d.online&&Number.isFinite(d.values?.[m.key])).map(d=>d.values[m.key]);
+  const value=vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:null;
+  const cfgs=list.map(d=>metricConfig(deviceScene(d),d,m)).filter(c=>Number.isFinite(c.min)&&Number.isFinite(c.max));
+  const min=cfgs.length?Math.min(...cfgs.map(c=>c.min)):null,max=cfgs.length?Math.max(...cfgs.map(c=>c.max)):null;
+  return {name:m.name,unit:m.unit||'',value,min,max,bad:Number.isFinite(value)&&Number.isFinite(min)&&Number.isFinite(max)&&(value<min||value>max)};
+ });
+}
+function boardHouseData(groups){
+ return [groups.map(g=>g.devices.filter(d=>d.online&&!alarms(deviceScene(d),d).length).length),
+  groups.map(g=>g.devices.filter(d=>d.online&&alarms(deviceScene(d),d).length).length),
+  groups.map(g=>g.devices.filter(d=>!d.online&&!(d.provisioned&&!d.lastSeen)).length),
+  groups.map(g=>g.devices.filter(d=>!d.online&&d.provisioned&&!d.lastSeen).length)];
+}
+function boardAlarmHtml(rows){
+ if(!rows.length)return `<div class="board-empty">${icon('check')}<p>当前没有告警，各项指标均在范围内。</p></div>`;
+ return rows.slice(0,8).map(({device:d,metric:m,cfg})=>`<div class="board-alarm-row"><span class="board-alarm-name">${safe(d.name)}</span><span class="board-alarm-metric">${safe(m.name)} <b>${Number.isFinite(d.values?.[m.key])?safe(d.values[m.key]):'—'}<small>${safe(m.unit||'')}</small></b></span><span class="board-alarm-range">阈值 ${safe(cfg.min)} ~ ${safe(cfg.max)}</span></div>`).join('')+(rows.length>8?`<p class="board-more">还有 ${rows.length-8} 项，请前往告警中心查看</p>`:'');
+}
+function boardSensorHtml(){
+ const rows=[...boardStatusList().warning,...boardStatusList().offline,...boardStatusList().pending,...boardStatusList().online.filter(d=>!alarms(deviceScene(d),d).length)].slice(0,20);
+ return rows.map(d=>{
+  const s=deviceScene(d),[label,color]=status(s,d);
+  return `<div class="board-sensor-row"><span class="board-dot ${color}" title="${safe(label)}"></span><strong>${safe(d.name)}</strong><span class="board-sensor-vals">${(s?.metrics||[]).map(m=>{const v=d.values?.[m.key],c=metricConfig(s,d,m),bad=Number.isFinite(v)&&Number.isFinite(c.min)&&Number.isFinite(c.max)&&(v<c.min||v>c.max);return `<i>${safe(m.name)} <b class="${bad?'bad':''}">${Number.isFinite(v)?safe(v):'—'}${safe(m.unit||'')}</b></i>`;}).join('')||'<i>暂无数据</i>'}</span></div>`;
+ }).join('')||'<p class="board-more">暂无设备。</p>';
+}
+function boardScreenPage(){
+ const {list,online}=boardStatusList(),groups=boardHouseGroups(list),rows=boardAlarmRows(),metrics=boardMetricRows();
+ const updated=new Date().toLocaleTimeString('zh-CN',{hour12:false});
+ return `<div class="board-screen"><header class="board-top"><div class="board-title"><i></i><div><span class="board-kicker">LIVE MONITORING</span><h1>智慧牧场 · 环境监测大屏</h1></div></div><div class="board-kpis">${[['device','设备总数',list.length],['eye','在线设备',online.length],['bell','数据告警',rows.length]].map(([ic,label,value])=>`<div class="board-kpi"><span class="board-kpi-icon">${icon(ic)}</span><b>${value}</b><small>${label}</small></div>`).join('')}</div></header><div class="board-grid"><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('device')} 设备总数</h2><span>共 ${list.length} 台</span></div><div class="board-chart" id="board-house-chart" role="img" aria-label="各猪舍设备状态统计"></div></section><section class="board-card"><div class="board-card-head"><h2>${icon('temperature')} 传感器数据</h2><span>全公司均值</span></div><div class="board-chart" id="board-metric-chart" role="img" aria-label="传感器均值统计"></div></section></div><section class="board-card board-map-card"><div class="board-card-head"><h2>${icon('grid')} 地图 · 采集点分布</h2><span>${groups.length} 个区域</span></div><div class="device-map board-map" id="device-map" data-map-style="amap://styles/fresh" data-map-state="loading"><span class="device-map-status">正在加载高德地图…</span></div><div class="board-legend"><span><i class="normal"></i>正常</span><span><i class="warn"></i>告警</span><span><i class="off"></i>离线</span></div></section><div class="board-col"><section class="board-card"><div class="board-card-head"><h2>${icon('bell')} 警告</h2><span>${rows.length} 项</span></div><div class="board-alarm-list" id="board-alarm-list">${boardAlarmHtml(rows)}</div></section><section class="board-card"><div class="board-card-head"><h2>${icon('task')} 传感器数据</h2><span>实时读数</span></div><div class="board-sensor-list" id="board-sensor-list">${boardSensorHtml()}</div></section></div></div><footer class="board-footer"><span>${safe(company()?.name||'')} · ${metrics.map(m=>safe(m.name)).join(' / ')||'环境监测'}</span><span>数据更新于 ${updated}</span></footer></div>`;
+}
+const boardState={charts:[],observer:null,timer:null};
+function disposeBoardScreen(){
+ clearInterval(boardState.timer);boardState.timer=null;
+ boardState.observer?.disconnect();boardState.observer=null;
+ for(const c of boardState.charts)try{c.dispose();}catch{}
+ boardState.charts=[];
+}
+function bindBoardScreen(){
+ disposeShowcase();
+ const root=document.querySelector('#showcase-root');if(!root)return;
+ root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;disposeBoardScreen();render();});
+ if(!window.echarts)return;
+ const {list}=boardStatusList(),groups=boardHouseGroups(list),rows=boardMetricRows();
+ const houseEl=document.querySelector('#board-house-chart');
+ if(houseEl){
+  const data=boardHouseData(groups);
+  const chart=echarts.init(houseEl);
+  chart.setOption({animation:false,grid:{left:38,right:14,top:36,bottom:26},
+   tooltip:{trigger:'axis',backgroundColor:'#ffffff',borderColor:'#dfe5df',textStyle:{color:'#23332a',fontSize:12}},
+   legend:{top:0,left:'center',itemWidth:10,itemHeight:10,textStyle:{color:'#5c6b60',fontSize:11}},
+   xAxis:{type:'category',data:groups.map(g=>g.name),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#7a8a7d',fontSize:11,interval:0}},
+   yAxis:{type:'value',minInterval:1,axisLabel:{color:'#7a8a7d',fontSize:11},splitLine:{lineStyle:{color:'#eef2ee'}}},
+   series:[['正常运行','#386f52'],['预警','#e8590c'],['离线','#adb5bd'],['待激活','#4dabf7']].map(([name,color],i)=>({name,type:'bar',stack:'total',barMaxWidth:26,itemStyle:{color},data:data[i]}))});
+  boardState.charts.push(chart);
+ }
+ const metricEl=document.querySelector('#board-metric-chart');
+ if(metricEl){
+  const chart=echarts.init(metricEl);
+  chart.setOption({animation:false,grid:{left:64,right:52,top:14,bottom:26},
+   tooltip:{trigger:'item',backgroundColor:'#ffffff',borderColor:'#dfe5df',textStyle:{color:'#23332a',fontSize:12},formatter:p=>{const r=rows[p.dataIndex];return `${r.name}：${Number.isFinite(r.value)?Math.round(r.value*10)/10:'—'} ${r.unit}${Number.isFinite(r.min)?`<br/>阈值 ${r.min} ~ ${r.max} ${r.unit}`:''}`;}},
+   xAxis:{type:'value',axisLabel:{color:'#7a8a7d',fontSize:10},splitLine:{lineStyle:{color:'#eef2ee'}}},
+   yAxis:{type:'category',data:rows.map(r=>r.name),axisLine:{lineStyle:{color:'#cdd6cd'}},axisLabel:{color:'#5c6b60',fontSize:12}},
+   series:[{type:'bar',barMaxWidth:18,label:{show:true,position:'right',color:'#2c4234',fontSize:11,fontWeight:700,formatter:p=>{const r=rows[p.dataIndex];return Number.isFinite(r.value)?`${Math.round(r.value*10)/10} ${r.unit}`:'—';}},data:rows.map(r=>({value:Number.isFinite(r.value)?Math.round(r.value*10)/10:null,itemStyle:{color:r.bad?'#e03131':'#386f52',borderRadius:[0,6,6,0]}}))}]});
+  boardState.charts.push(chart);
+ }
+ boardState.observer=new ResizeObserver(()=>{for(const c of boardState.charts)try{c.resize();}catch{}});
+ boardState.observer.observe(root);
+ // 定时同步真实读数：KPI、警告列表、实时读数与两张图表（大屏在 showcase-root 内，live patch 不触碰）
+ clearInterval(boardState.timer);
+ boardState.timer=setInterval(()=>{
+  if(view!=='whiteboards'||showcaseTab!=='screen'){disposeBoardScreen();return;}
+  boardSync();
+ },8000);
+}
+function boardSync(){
+ const {list,online}=boardStatusList(),groups=boardHouseGroups(list),rows=boardMetricRows(),alarmsRows=boardAlarmRows();
+ document.querySelectorAll('.board-kpi b').forEach((el,i)=>{const value=[list.length,online.length,alarmsRows.length][i];if(value!==undefined)el.textContent=value;});
+ const alarmList=document.querySelector('#board-alarm-list');if(alarmList)alarmList.innerHTML=boardAlarmHtml(alarmsRows);
+ const sensorList=document.querySelector('#board-sensor-list');if(sensorList)sensorList.innerHTML=boardSensorHtml();
+ const houseChart=document.querySelector('#board-house-chart')&&echarts.getInstanceByDom(document.querySelector('#board-house-chart'));
+ if(houseChart){const data=boardHouseData(groups);houseChart.setOption({series:data.map(values=>({data:values}))});}
+ const metricChart=document.querySelector('#board-metric-chart')&&echarts.getInstanceByDom(document.querySelector('#board-metric-chart'));
+ if(metricChart)metricChart.setOption({yAxis:{data:rows.map(r=>r.name)},series:[{label:{formatter:p=>{const r=rows[p.dataIndex];return Number.isFinite(r.value)?`${Math.round(r.value*10)/10} ${r.unit}`:'—';}},data:rows.map(r=>({value:Number.isFinite(r.value)?Math.round(r.value*10)/10:null,itemStyle:{color:r.bad?'#e03131':'#386f52',borderRadius:[0,6,6,0]}}))}]});
+}
 function showcaseDevicePicker(){
  const list=companyDevices();
- return `<div class="showcase-root" id="showcase-root"><header class="showcase-head"><div><span class="showcase-kicker">REALTIME / TELEMETRY</span><h1>数据展示</h1><p>选择一台设备，查看它近 2 天的监测数据走势与实时更新</p></div><div class="showcase-meta"><span>${list.length} 台设备</span></div></header><div class="showcase-device-grid">${list.map(raw=>{const d=effective(raw),s=deviceScene(d),n=s?alarms(s,d).length:0;return `<button class="showcase-device-card" data-showcase-device="${safe(d.id)}"><div class="showcase-device-top"><strong>${safe(d.name)}</strong><span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span></div><p>${safe(d.location||d.id)} · ${s?s.metrics.length:0} 项监测指标</p>${n?`<span class="showcase-device-alarm">${n} 项数据异常</span>`:'<span class="showcase-device-ok">数据正常</span>'}<span class="showcase-device-enter">查看数据 ${icon('arrow')}</span></button>`;}).join('')||'<p class="dashboard-empty">本公司暂无设备，请先接入设备。</p>'}</div></div>`;
+ return `<div class="showcase-page"><header class="showcase-head"><div><span class="showcase-kicker">REALTIME / TELEMETRY</span><h1>数据展示</h1><p>选择一台设备，查看它近 2 天的监测数据走势与实时更新</p></div><div class="showcase-meta"><span>${list.length} 台设备</span></div></header><div class="showcase-device-grid">${list.map(raw=>{const d=effective(raw),s=deviceScene(d),n=s?alarms(s,d).length:0;return `<button class="showcase-device-card" data-showcase-device="${safe(d.id)}"><div class="showcase-device-top"><strong>${safe(d.name)}</strong><span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span></div><p>${safe(d.location||d.id)} · ${s?s.metrics.length:0} 项监测指标</p>${n?`<span class="showcase-device-alarm">${n} 项数据异常</span>`:'<span class="showcase-device-ok">数据正常</span>'}<span class="showcase-device-enter">查看数据 ${icon('arrow')}</span></button>`;}).join('')||'<p class="dashboard-empty">本公司暂无设备，请先接入设备。</p>'}</div></div>`;
 }
 function showcaseDevicePage(d){
  const s=deviceScene(d),metrics=s?s.metrics:[];
  const selected=showcaseMetricKeys.map(key=>metrics.find(m=>m.key===key)).filter(Boolean);
- return `<div class="showcase-root" id="showcase-root"><header class="showcase-head"><div><button class="showcase-back" id="showcase-back">${icon('arrow')} 返回设备列表</button><h1>${safe(d.name)}</h1><p>${safe(d.location||d.id)} · <span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span> · ${metrics.length} 项监测指标 · ${SHOWCASE_LEVELS[showcaseLevel].hint}${showcaseLevel==='minute'?'':' · 点击数据点可继续下钻'}</p></div><div class="showcase-meta"><button class="secondary" id="showcase-present">⛶ 全屏演示</button><button class="secondary" id="showcase-refresh">↻ 刷新数据</button><span class="showcase-updated">更新于 ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}</span></div></header>${showcaseCrumbBar()}${metrics.length?`<div class="showcase-metric-tabs" role="group" aria-label="选择要展示的数据">${metrics.map(m=>{const cur=d.values[m.key],on=showcaseMetricKeys.includes(m.key);return `<button type="button" class="showcase-metric-tab${on?' active':''}" data-showcase-metric="${safe(m.key)}" aria-pressed="${on}">${icon(m.icon)}<span>${safe(m.name)}</span><b>${Number.isFinite(cur)?safe(cur):'—'}<small>${safe(m.unit||'')}</small></b>${on?'<i class="showcase-metric-check">✓</i>':''}</button>`;}).join('')}</div>${selected.length?`<div class="showcase-grid">${selected.map(m=>{const v=d.values[m.key],type=showcaseChartType(d.id,m.key),fresh=m.key===showcaseNewKey;return `<section class="showcase-card"><div class="showcase-card-head"><div class="showcase-card-label"><span class="showcase-card-title">${icon(m.icon)} ${safe(m.name)}</span><button type="button" class="showcase-card-switch" data-showcase-switch="${safe(m.key)}" title="切换图表类型">${SHOWCASE_TYPES[type]}</button></div><span class="showcase-card-now">${Number.isFinite(v)?safe(v):'—'} <small>${safe(m.unit||'')}</small></span></div><div class="showcase-chart${fresh?' is-new':''}" id="showcase-chart-${safe(m.key)}" tabindex="0" role="img" aria-label="${safe(m.name)}趋势图，点击可下钻查看" data-metric="${safe(m.key)}" data-chart-type="${type}"></div></section>`;}).join('')}</div>`:'<p class="dashboard-empty">请点击上方指标，选择要展示的数据。</p>'}`:'<p class="dashboard-empty">等待设备首次上报后显示指标。</p>'}</div>`;
+ return `<div class="showcase-page"><header class="showcase-head"><div><button class="showcase-back" id="showcase-back">${icon('arrow')} 返回设备列表</button><h1>${safe(d.name)}</h1><p>${safe(d.location||d.id)} · <span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span> · ${metrics.length} 项监测指标 · ${SHOWCASE_LEVELS[showcaseLevel].hint}${showcaseLevel==='minute'?'':' · 点击数据点可继续下钻'}</p></div><div class="showcase-meta"><button class="secondary" id="showcase-present">⛶ 全屏演示</button><button class="secondary" id="showcase-refresh">↻ 刷新数据</button><span class="showcase-updated">更新于 ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}</span></div></header>${showcaseCrumbBar()}${metrics.length?`<div class="showcase-metric-tabs" role="group" aria-label="选择要展示的数据">${metrics.map(m=>{const cur=d.values[m.key],on=showcaseMetricKeys.includes(m.key);return `<button type="button" class="showcase-metric-tab${on?' active':''}" data-showcase-metric="${safe(m.key)}" aria-pressed="${on}">${icon(m.icon)}<span>${safe(m.name)}</span><b>${Number.isFinite(cur)?safe(cur):'—'}<small>${safe(m.unit||'')}</small></b>${on?'<i class="showcase-metric-check">✓</i>':''}</button>`;}).join('')}</div>${selected.length?`<div class="showcase-grid">${selected.map(m=>{const v=d.values[m.key],type=showcaseChartType(d.id,m.key),fresh=m.key===showcaseNewKey;return `<section class="showcase-card"><div class="showcase-card-head"><div class="showcase-card-label"><span class="showcase-card-title">${icon(m.icon)} ${safe(m.name)}</span><button type="button" class="showcase-card-switch" data-showcase-switch="${safe(m.key)}" title="切换图表类型">${SHOWCASE_TYPES[type]}</button></div><span class="showcase-card-now">${Number.isFinite(v)?safe(v):'—'} <small>${safe(m.unit||'')}</small></span></div><div class="showcase-chart${fresh?' is-new':''}" id="showcase-chart-${safe(m.key)}" tabindex="0" role="img" aria-label="${safe(m.name)}趋势图，点击可下钻查看" data-metric="${safe(m.key)}" data-chart-type="${type}"></div></section>`;}).join('')}</div>`:'<p class="dashboard-empty">请点击上方指标，选择要展示的数据。</p>'}`:'<p class="dashboard-empty">等待设备首次上报后显示指标。</p>'}</div>`;
 }
 function showcasePage(){
+ const tab=boardTabBar();
+ if(showcaseTab==='screen')return `<div class="showcase-root" id="showcase-root">${tab}${boardScreenPage()}</div>`;
  const raw=companyDevices().find(d=>d.id===showcaseDeviceId);
- if(!raw){showcaseDeviceId=null;return showcaseDevicePicker();}
+ if(!raw){showcaseDeviceId=null;return `<div class="showcase-root" id="showcase-root">${tab}${showcaseDevicePicker()}</div>`;}
  if(showcaseMetricOwner!==raw.id){showcaseMetricOwner=raw.id;showcaseMetricKeys=[];showcaseNewKey='';showcaseLevel='year';showcaseAnchor=0;showcaseState.summary=null;showcaseState.summaryKey='';}
  const scene=deviceScene(raw);
  if(!showcaseMetricKeys.length&&scene?.metrics?.length){showcaseMetricKeys=[scene.metrics[0].key];showcaseNewKey=scene.metrics[0].key;}
- return showcaseDevicePage(effective(raw));
+ return `<div class="showcase-root" id="showcase-root">${tab}${showcaseDevicePage(effective(raw))}</div>`;
 }
 function showcaseOption(metric,color,type,min,max){
  type=type||'line';
@@ -266,6 +384,8 @@ function showcaseSync(){
 }
 function bindShowcase(){
  const root=document.querySelector('#showcase-root');if(!root){disposeShowcase();return;}
+ // 页内 Tab 在两个分支都要绑定，否则从图表页切不回监测大屏
+ root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;disposeBoardScreen();render();});
  const raw=companyDevices().find(x=>x.id===showcaseDeviceId);
  if(!raw){ // 设备选择页
   disposeShowcase();
@@ -500,7 +620,8 @@ function wbPreview(){const modal=document.querySelector('#wb-modal');modal.inner
 function wbUndo(){if(!wbState.history.length)return;wbState.future.push(wbClone(wbState.current.document));wbState.current.document=wbState.history.pop();wbState.selected=null;wbMarkDirty();wbRenderCanvas();wbRenderInspector();}
 function wbRedo(){if(!wbState.future.length)return;wbState.history.push(wbClone(wbState.current.document));wbState.current.document=wbState.future.pop();wbState.selected=null;wbMarkDirty();wbRenderCanvas();wbRenderInspector();}
 function bindWhiteboard(){
- wbState.observer?.disconnect();if(view!=='whiteboards')disposeShowcase();if(view==='whiteboards'){bindShowcase();return;}
+ wbState.observer?.disconnect();if(view!=='whiteboards'){disposeShowcase();disposeBoardScreen();}
+ if(view==='whiteboards'){if(showcaseTab==='screen'){disposeShowcase();bindBoardScreen();}else{disposeBoardScreen();bindShowcase();}return;}
  if(view!=='whiteboard-editor'||!wbState.current)return;wbRenderInspector();wbFitCanvas();mountDevice3D(document.querySelector('#wb-canvas'));wbBindElements();wbState.observer=new ResizeObserver(wbFitCanvas);wbState.observer.observe(document.querySelector('#wb-viewport'));
  document.querySelectorAll('[data-wb-add]').forEach(button=>{button.onclick=()=>{if(['image','video'].includes(button.dataset.wbAdd))wbChooseFile(button.dataset.wbAdd,false);else wbAddElement(button.dataset.wbAdd);};button.ondragstart=event=>event.dataTransfer.setData('application/x-livestock-board',button.dataset.wbAdd);});
  const on=(id,fn)=>{const el=document.querySelector(id);if(el)el.onclick=fn;};on('#wb-save',()=>wbSave().catch(error=>wbToast(error.message)));on('#wb-share',wbShare);on('#wb-preview',wbPreview);on('#wb-undo',wbUndo);on('#wb-redo',wbRedo);on('#wb-clear',wbClearCanvas);on('#wb-zoom-in',()=>{wbState.zoom=Math.min(2.5,wbState.zoom+.1);wbFitCanvas();});on('#wb-zoom-out',()=>{wbState.zoom=Math.max(.25,wbState.zoom-.1);wbFitCanvas();});on('#wb-zoom-fit',()=>{wbState.zoom=1;wbFitCanvas();});on('#wb-grid',()=>wbMutate(()=>wbState.current.document.canvas.grid=!wbState.current.document.canvas.grid));

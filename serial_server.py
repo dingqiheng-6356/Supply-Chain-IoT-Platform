@@ -73,6 +73,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.monitors = monitors
         super().__init__(*args, **kwargs)
 
+    def end_headers(self):
+        if urlsplit(self.path).path in ('/', '/index.html'):
+            # 页面一旦发布就应是新资源：禁止缓存 HTML，否则部署后浏览器仍用旧版
+            self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
     def do_GET(self):
         path = urlsplit(self.path)
         if path.path in ('/', '/index.html') and not hasattr(self.server, 'registry'):
