@@ -17,7 +17,9 @@ function manualResults(state){
  return `<div class="table-wrap"><table class="inventory-table"><thead><tr><th>开始时间</th><th>结束时间</th><th>数据</th><th>备注</th></tr></thead><tbody>${state.records.map(r=>`<tr><td>${safe(stamp(r.start))}</td><td>${safe(stamp(r.end))}</td><td>${safe(Object.entries(r.values).map(([k,v])=>`${k}：${v}`).join('；'))}</td><td>${safe(r.note||'—')}</td></tr>`).join('')}</tbody></table></div>${state.truncated?'<p class="settings-note">记录超过 500 条，当前仅显示前 500 条。</p>':''}`;
 }
 function bindManualData(){
- const panel=document.querySelector('#manual-panel');if(!panel)return;
+ const panel=document.querySelector('#manual-panel');
+ // 离开服务页时清掉还开着的录入弹窗，避免它浮在其他页面上
+ if(!panel){document.querySelector('#manual-dialog')?.remove();return;}
  const id=panel.dataset.device,key=JSON.stringify([currentUser.id,id]),state=manualViews.get(key);
  const paint=()=>{if(document.querySelector('#manual-panel')?.dataset.device===id&&currentUser?.id===JSON.parse(key)[0])document.querySelector('#manual-results').innerHTML=manualResults(state);};
  const query=document.querySelector('#manual-query');
@@ -34,7 +36,8 @@ function bindManualData(){
  const open=document.querySelector('#manual-open');if(!open)return;
  open.onclick=()=>{
   if(document.querySelector('#manual-dialog'))return;
-  const raw=view==='monitor'?selectedMonitorDevice():device(),d=effective(raw),s=deviceScene(d);
+  const raw=view==='service'?selectedServiceDevice():view==='monitor'?selectedMonitorDevice():device(),d=effective(raw),s=d?deviceScene(d):null;
+ if(!s)return;
   const dialog=document.createElement('dialog');dialog.id='manual-dialog';dialog.className='manual-dialog';
   const start=localDateInput(new Date()),end=localDateInput(new Date(Date.now()+3600000));
   dialog.innerHTML=`<form id="manual-entry"><h2>手动录入 · ${safe(d.name)}</h2><p class="settings-note">选哪一天就保存到哪一天，可以选择昨天或未来日期。时间按本机时区显示。</p><div class="form-grid"><label>开始时间<input name="start" type="datetime-local" step="1" value="${start}" required></label><label>结束时间<input name="end" type="datetime-local" step="1" value="${end}" required></label>${s.metrics.map((m,i)=>`<label>${safe(m.name)}（${safe(m.unit||'')}）<input name="metric-${i}" type="number" step="any" min="-1000000000000" max="1000000000000" placeholder="填写数值，可留空"></label>`).join('')}</div><label>备注<textarea name="note" rows="2" maxlength="500"></textarea></label><p class="error" role="alert"></p><div class="settings-actions"><button type="submit" class="primary">保存数据</button><button type="button" class="secondary" id="manual-cancel">取消</button></div></form>`;
@@ -73,7 +76,7 @@ function historyPanel(d){
  if(!platformBackend||!d.provisioned)return '';
  const query=historyQuery?.deviceId===d.id&&historyQuery?.userId===currentUser.id?historyQuery:null;
  const end=new Date(),start=new Date(end.getTime()-86400000);
- return manualDataPanel(d)+`<section class="panel history-panel"><div class="section-heading"><h2>历史数据</h2><span class="muted small">接收时间 · 本地时区</span></div><form id="history-query-form"><div><label for="history-start">开始时间</label><input id="history-start" name="start" type="datetime-local" step="1" value="${safe(query?.startInput||localDateInput(start))}" required></div><div><label for="history-end">结束时间</label><input id="history-end" name="end" type="datetime-local" step="1" value="${safe(query?.endInput||localDateInput(end))}" required></div><button class="primary" type="submit">查询历史</button></form><p class="settings-note">保留最近 ${safe(platformInfo?.retentionDays||90)} 天；每页 200 条。时间是服务器收到消息的时间。</p><div id="history-results" aria-live="polite">${query?historyResults(query):'<p class="muted">选择时间范围后查询，实时监测继续更新。</p>'}</div></section>`;
+ return `<section class="panel history-panel"><div class="section-heading"><h2>历史数据</h2><span class="muted small">接收时间 · 本地时区</span></div><form id="history-query-form"><div><label for="history-start">开始时间</label><input id="history-start" name="start" type="datetime-local" step="1" value="${safe(query?.startInput||localDateInput(start))}" required></div><div><label for="history-end">结束时间</label><input id="history-end" name="end" type="datetime-local" step="1" value="${safe(query?.endInput||localDateInput(end))}" required></div><button class="primary" type="submit">查询历史</button></form><p class="settings-note">保留最近 ${safe(platformInfo?.retentionDays||90)} 天；每页 200 条。时间是服务器收到消息的时间。</p><div id="history-results" aria-live="polite">${query?historyResults(query):'<p class="muted">选择时间范围后查询，实时监测继续更新。</p>'}</div></section>`;
 }
 function historyResults(query){
  if(query.error)return `<p class="error" role="alert">${safe(query.error)}</p>`;

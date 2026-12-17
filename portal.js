@@ -547,7 +547,7 @@ function renderMonitor(){
  if(!raw)return top+'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('device')+'</span><h2>暂无可监测设备</h2><p>添加设备并收到有效上报后，这里会显示采样曲线。</p></section>';
  const d=effective(raw),s=deviceScene(d),snapshot=monitorSnapshot(d),[label,color]=status(s,d),warnings=alarms(s,d);
  const query=historyQuery?.deviceId===d.id&&historyQuery?.userId===currentUser.id&&historyQuery?.range===monitorRange?historyQuery:null;
- return `<div class="monitor-page">${top}${manualDataPanel(d)}<section class="panel monitor-controls"><label for="monitor-device">监测设备<select id="monitor-device">${companyDevices().map(row=>`<option value="${safe(row.id)}" ${row.id===d.id?'selected':''}>${safe(effective(row).name)} · ${safe(row.id)}</option>`).join('')}</select></label>${d.cameraUrl?`<button class="secondary monitor-camera-toggle${monitorCameraOpen?' active':''}" data-monitor-camera aria-pressed="${monitorCameraOpen}">${icon('eye')} ${monitorCameraOpen?'隐藏监视画面':'显示监视画面'}</button>`:''}<div class="monitor-range" role="group" aria-label="历史时间范围">${monitorRanges.map(([seconds,text])=>`<button class="secondary ${seconds===monitorRange?'active':''}" data-monitor-range="${seconds}" aria-pressed="${seconds===monitorRange}">${text}</button>`).join('')}</div></section><div class="monitor-summary"><div><span>设备状态</span><strong><span class="badge ${color}">${label}</span></strong></div><div><span>安装位置</span><strong>${safe(d.location)}</strong></div><div><span>采样周期</span><strong>${safe(d.sampleInterval)} 秒 / 次</strong></div><div><span>异常指标</span><strong class="${warnings.length?'alert-text':''}">${d.online?warnings.length+' 项':'设备离线'}</strong></div></div>${d.cameraUrl&&monitorCameraOpen?monitorCameraPanel(d):''}<section class="panel monitor-live-panel"><div class="section-heading"><div><h2>实时采样曲线</h2><p>${safe(d.name)} · ${monitorRanges.find(([seconds])=>seconds===monitorRange)?.[1]}</p></div><span class="muted small">${d.online?'随设备上报持续更新':'设备离线 · 显示已有采样'}</span></div><div class="monitor-chart-grid">${s.metrics.map(m=>{const c=metricConfig(s,d,m),value=d.values[m.key],warning=d.online&&warnings.some(row=>row.key===m.key),count=(snapshot.history[m.key]||[]).length;return `<article class="monitor-chart-card ${warning?'is-alert':''}"><div class="monitor-chart-title"><span>${icon(m.icon)} ${safe(m.name)}</span><span class="badge ${warning?'orange':d.online?'green':'gray'}">${warning?'超出范围':d.online?'正常':'历史值'}</span></div><strong class="monitor-current ${warning?'alert-text':''}">${Number.isFinite(value)?safe(value):'—'}<small>${safe(m.unit)}</small></strong><p>${Number.isFinite(c.min)&&Number.isFinite(c.max)?`正常范围 ${safe(c.min)}–${safe(c.max)} ${safe(m.unit)}`:'尚未配置告警阈值'} · ${count} 个采样点</p>${trend(m,snapshot)}</article>`;}).join('')}</div></section>${platformBackend&&d.provisioned?`<section class="panel history-panel monitor-history"><div class="section-heading"><div><h2>历史数据</h2><p>服务器接收时间 · ${monitorRanges.find(([seconds])=>seconds===monitorRange)?.[1]}</p></div><span class="muted small">每页 200 条</span></div><div id="monitor-history-results" aria-live="polite">${query?historyResults(query):'<p class="muted">正在读取历史数据…</p>'}</div></section>`:'<p class="settings-note">静态演示显示设备已有的最近采样；启动平台服务后可查询服务器历史记录。</p>'}</div>`;
+ return `<div class="monitor-page">${top}<section class="panel monitor-controls"><label for="monitor-device">监测设备<select id="monitor-device">${companyDevices().map(row=>`<option value="${safe(row.id)}" ${row.id===d.id?'selected':''}>${safe(effective(row).name)} · ${safe(row.id)}</option>`).join('')}</select></label>${d.cameraUrl?`<button class="secondary monitor-camera-toggle${monitorCameraOpen?' active':''}" data-monitor-camera aria-pressed="${monitorCameraOpen}">${icon('eye')} ${monitorCameraOpen?'隐藏监视画面':'显示监视画面'}</button>`:''}<div class="monitor-range" role="group" aria-label="历史时间范围">${monitorRanges.map(([seconds,text])=>`<button class="secondary ${seconds===monitorRange?'active':''}" data-monitor-range="${seconds}" aria-pressed="${seconds===monitorRange}">${text}</button>`).join('')}</div></section><div class="monitor-summary"><div><span>设备状态</span><strong><span class="badge ${color}">${label}</span></strong></div><div><span>安装位置</span><strong>${safe(d.location)}</strong></div><div><span>采样周期</span><strong>${safe(d.sampleInterval)} 秒 / 次</strong></div><div><span>异常指标</span><strong class="${warnings.length?'alert-text':''}">${d.online?warnings.length+' 项':'设备离线'}</strong></div></div>${d.cameraUrl&&monitorCameraOpen?monitorCameraPanel(d):''}<section class="panel monitor-live-panel"><div class="section-heading"><div><h2>实时采样曲线</h2><p>${safe(d.name)} · ${monitorRanges.find(([seconds])=>seconds===monitorRange)?.[1]}</p></div><span class="muted small">${d.online?'随设备上报持续更新':'设备离线 · 显示已有采样'}</span></div><div class="monitor-chart-grid">${s.metrics.map(m=>{const c=metricConfig(s,d,m),value=d.values[m.key],warning=d.online&&warnings.some(row=>row.key===m.key),count=(snapshot.history[m.key]||[]).length;return `<article class="monitor-chart-card ${warning?'is-alert':''}"><div class="monitor-chart-title"><span>${icon(m.icon)} ${safe(m.name)}</span><span class="badge ${warning?'orange':d.online?'green':'gray'}">${warning?'超出范围':d.online?'正常':'历史值'}</span></div><strong class="monitor-current ${warning?'alert-text':''}">${Number.isFinite(value)?safe(value):'—'}<small>${safe(m.unit)}</small></strong><p>${Number.isFinite(c.min)&&Number.isFinite(c.max)?`正常范围 ${safe(c.min)}–${safe(c.max)} ${safe(m.unit)}`:'尚未配置告警阈值'} · ${count} 个采样点</p>${trend(m,snapshot)}</article>`;}).join('')}</div></section>${platformBackend&&d.provisioned?`<section class="panel history-panel monitor-history"><div class="section-heading"><div><h2>历史数据</h2><p>服务器接收时间 · ${monitorRanges.find(([seconds])=>seconds===monitorRange)?.[1]}</p></div><span class="muted small">每页 200 条</span></div><div id="monitor-history-results" aria-live="polite">${query?historyResults(query):'<p class="muted">正在读取历史数据…</p>'}</div></section>`:'<p class="settings-note">静态演示显示设备已有的最近采样；启动平台服务后可查询服务器历史记录。</p>'}</div>`;
 }
 /* ===== 监测画面：按安装位置汇总本公司全部摄像头画面 ===== */
 let cameraSceneKey='',cameraFocusId=null;
@@ -607,6 +607,23 @@ function bindMonitor(){
  const camera=document.querySelector('[data-monitor-camera]');
  if(camera)camera.onclick=()=>{monitorCameraOpen=!monitorCameraOpen;render();};
  document.querySelectorAll('[data-monitor-range]').forEach(button=>button.onclick=()=>{monitorRange=Number(button.dataset.monitorRange);historyQuery=null;historyRequest++;render();startMonitorHistory();});
+}
+/* ===== 服务：手动数据录入与按日期查询 ===== */
+let serviceDeviceId=null;
+function selectedServiceDevice(){
+ const list=companyDevices();
+ return list.find(d=>d.id===serviceDeviceId)||list.find(d=>d.online)||list[0]||null;
+}
+function renderService(){
+ const raw=selectedServiceDevice();serviceDeviceId=raw?.id||null;
+ const top=heading('COMPANY / SERVICE','服务',`${safe(company()?.name)} · 手动补录监测数据并按日期查询`,'<button class="secondary" data-route="company">返回概览</button>');
+ if(!raw)return top+'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('service')+'</span><h2>暂无可服务设备</h2><p>添加设备后，可在这里手动补录历史数据。</p></section>';
+ const d=effective(raw),panel=manualDataPanel(d);
+ return `${top}<section class="panel monitor-controls"><label for="service-device">服务设备<select id="service-device">${companyDevices().map(row=>`<option value="${safe(row.id)}" ${row.id===d.id?'selected':''}>${safe(effective(row).name)} · ${safe(row.id)}</option>`).join('')}</select></label></section><p class="settings-note">当前设备：${safe(d.name)} · ${safe(d.location||'未填写位置')} · ${d.online?'在线':'离线'}</p>${panel||'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('service')+'</span><h2>该设备暂未完成登记</h2><p>设备完成登记并上报数据后，可在这里手动补录。</p></section>'}`;
+}
+function bindService(){
+ const select=document.querySelector('#service-device');
+ if(select)select.onchange=()=>{serviceDeviceId=select.value;render();};
 }
 function alertCenterEntries(){
  const rows=[];
@@ -681,26 +698,26 @@ function render(live=false){
   chainId=companyChainId();
   if(!company()){notice='账号尚未分配有效公司，请联系平台管理员分配公司。';view='unassigned';}
   else if(!chainId){notice='所属公司尚未配置供应链，请联系平台管理员完善公司业务场景。';view='unassigned';}
-  else if(view==='chains'||!['company','detail','monitor','camera','alerts','profile','article','device-manage','my-devices','organization','whiteboards','whiteboard-editor'].includes(view))view='company';
+  else if(view==='chains'||!['company','detail','monitor','service','camera','alerts','profile','article','device-manage','my-devices','organization','whiteboards','whiteboard-editor'].includes(view))view='company';
  }
  if(view==='device-manage'&&!canManageDevices())view=isAdmin()?'platform':'company';
  if(view==='detail'&&!companyDevices().some(d=>d.id===deviceId)){view='company';notice='设备不属于当前公司，已返回公司首页。';}
  if(platformBackend&&view==='template')view='company';
  if(view==='organization'&&!canOrganize())view=isAdmin()?'platform':'company';
  const r=roles[currentUser.role],c=company();
- const labels={organization:'组织管理','my-devices':'我的设备','device-manage':currentUser?.role==='developer'?'设备接入':'设备管理',platform:'供应链物联网平台',chains:'选择供应链',chain:platform.chains.find(x=>x.id===chainId)?.name,companies:platform.categories.find(x=>x.id===categoryId)?.name,company:c?.name,detail:effective(device()||{}).name,monitor:'数据监测',camera:'监测画面',alerts:'告警中心',profile:'我的',template:'页面配置',tests:'测试',usb:'USB 测试',mqtt:'本地联网测试',news:'新闻',article:'文章',whiteboards:'数据展示','whiteboard-editor':'白板编辑器',unassigned:'公司待分配'};
+ const labels={organization:'组织管理','my-devices':'我的设备','device-manage':currentUser?.role==='developer'?'设备接入':'设备管理',platform:'供应链物联网平台',chains:'选择供应链',chain:platform.chains.find(x=>x.id===chainId)?.name,companies:platform.categories.find(x=>x.id===categoryId)?.name,company:c?.name,detail:effective(device()||{}).name,monitor:'数据监测',camera:'监测画面',service:'服务',alerts:'告警中心',profile:'我的',template:'页面配置',tests:'测试',usb:'USB 测试',mqtt:'本地联网测试',news:'新闻',article:'文章',whiteboards:'数据展示','whiteboard-editor':'白板编辑器',unassigned:'公司待分配'};
  const adminNav=[['platform','grid','平台总览'],['whiteboards','eye','数据展示'],['tests','code','测试'],['news','chat','新闻'],['profile','users','我的']];
  if(platformBackend)adminNav.splice(1,0,['organization','users','公司与管理员']);
  const companyNav=[['home','grid','首页'],['news','chat','新闻'],['profile','users','我的']];
- const consoleNav=[['overview','grid','概览'],['devices','device',canManageDevices()?(currentUser?.role==='developer'?'设备接入':'设备管理'):'我的设备'],['monitor','task','数据监测'],['camera','camera','监测画面'],['alerts','bell','告警中心'],['showcase','eye','数据展示']];
+ const consoleNav=[['overview','grid','概览'],['devices','device',canManageDevices()?(currentUser?.role==='developer'?'设备接入':'设备管理'):'我的设备'],['monitor','task','数据监测'],['camera','camera','监测画面'],['alerts','bell','告警中心'],['showcase','eye','数据展示'],['service','service','服务']];
  if(isCompanyAdmin()&&platformBackend)consoleNav.push(['organization','users','公司管理']);
  const nav=isAdmin()?adminNav.map(([v,i,t])=>`<button class="nav-item ${view===v?'active':''}" data-route="${v}" aria-label="${t}" title="${t}">${icon(i)}<span>${t}</span></button>`).join(''):consoleNav.map(([section,i,t])=>{
   const route=section==='devices'&&!canManageDevices()?'my-devices':'';
-  const active=((view==='company'&&companyTab==='home'&&section==='overview')||(view==='device-manage'&&section==='devices')||(view==='my-devices'&&section==='devices')||(view==='monitor'&&section==='monitor')||(view==='camera'&&section==='camera')||(view==='alerts'&&section==='alerts')||(view==='organization'&&section==='organization')||(['whiteboards','whiteboard-editor'].includes(view)&&section==='showcase'))?'active':'';
+  const active=((view==='company'&&companyTab==='home'&&section==='overview')||(view==='device-manage'&&section==='devices')||(view==='my-devices'&&section==='devices')||(view==='monitor'&&section==='monitor')||(view==='camera'&&section==='camera')||(view==='service'&&section==='service')||(view==='alerts'&&section==='alerts')||(view==='organization'&&section==='organization')||(['whiteboards','whiteboard-editor'].includes(view)&&section==='showcase'))?'active':'';
   return `<button class="nav-item ${active}" ${route?`data-route="${route}"`:`data-console-section="${section}"`} aria-label="${t}" title="${t}">${icon(i)}<span>${t}</span></button>`;
  }).join('')+companyNav.filter(([v])=>v!=='home').map(([v,i,t])=>`<button class="nav-item ${(v==='profile'?view==='profile':view==='company'&&companyTab===v)?'active':''}" data-tab="${v}" aria-label="${t}" title="${t}">${icon(i)}<span>${t}</span></button>`).join('');
  let body;
- if(view==='chains')body=chainPickerPage();else if(view==='organization')body=organizationPage();else if(view==='whiteboards')body=showcasePage();else if(view==='whiteboard-editor')body=wbEditorPage();else if(view==='device-manage')body=deviceManagementPage();else if(view==='my-devices')body=myDevicesPage();else if(view==='platform')body=platformPage();else if(view==='chain')body=chainPage();else if(view==='companies')body=companiesPage();else if(view==='tests')body=testsPage();else if(view==='news')body=newsListPage();else if(view==='article')body=articlePage();else if(view==='profile')body=profilePage();else if(view==='template')body=templatePage();else if(['usb','mqtt'].includes(view))body=renderSerialTest();else if(view==='detail')body=renderDetail();else if(view==='monitor')body=renderMonitor();else if(view==='camera')body=renderCamera();else if(view==='alerts')body=renderAlerts();else if(view==='unassigned')body='<div class="offline-note">'+safe(notice)+'</div>';else body=companyTab==='news'?newsPage():companyHome();
+ if(view==='chains')body=chainPickerPage();else if(view==='organization')body=organizationPage();else if(view==='whiteboards')body=showcasePage();else if(view==='whiteboard-editor')body=wbEditorPage();else if(view==='device-manage')body=deviceManagementPage();else if(view==='my-devices')body=myDevicesPage();else if(view==='platform')body=platformPage();else if(view==='chain')body=chainPage();else if(view==='companies')body=companiesPage();else if(view==='tests')body=testsPage();else if(view==='news')body=newsListPage();else if(view==='article')body=articlePage();else if(view==='profile')body=profilePage();else if(view==='template')body=templatePage();else if(['usb','mqtt'].includes(view))body=renderSerialTest();else if(view==='detail')body=renderDetail();else if(view==='monitor')body=renderMonitor();else if(view==='service')body=renderService();else if(view==='camera')body=renderCamera();else if(view==='alerts')body=renderAlerts();else if(view==='unassigned')body='<div class="offline-note">'+safe(notice)+'</div>';else body=companyTab==='news'?newsPage():companyHome();
  const tabs=['company','detail','alerts','article'].includes(view)&&c?`<div class="company-topline"><div><span class="company-initial">${safe(c?.name?.slice(0,1)||'公')}</span><strong>${safe(c?.name)}</strong></div><nav aria-label="公司页面">${companyNav.map(([v,i,t])=>`<button data-tab="${v}" class="${(view==='company'&&companyTab===v)||(view==='article'&&v==='news')?'active':''}">${icon(i)}${t}</button>`).join('')}</nav></div>`:'';
  if(!['detail','alerts'].includes(view))alertDrafts.clear();
  const focusedDraft=document.activeElement?.dataset?.draftKey,caretPos=document.activeElement?.selectionStart;
@@ -795,7 +812,7 @@ function bindPortal(){
  document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{if(isAdmin()){categoryId=b.dataset.category;navigate('companies');}});
  document.querySelectorAll('[data-admin-device]').forEach(b=>b.onclick=()=>openAdminDevice(b.dataset.adminDevice));
  document.querySelectorAll('[data-company]').forEach(b=>b.onclick=()=>openCompany(b.dataset.company));
- document.querySelectorAll('[data-device]').forEach(b=>b.onclick=()=>openDevice(b.dataset.device));
+ document.querySelectorAll('button[data-device]').forEach(b=>b.onclick=()=>openDevice(b.dataset.device));
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{companyTab=b.dataset.tab;navigate(companyTab==='profile'?'profile':'company');if(companyTab==='news')refreshNews();});
  document.querySelectorAll('[data-console-section]').forEach(button=>button.onclick=()=>{
   const section=button.dataset.consoleSection;
@@ -803,6 +820,7 @@ function bindPortal(){
   if(section==='organization'&&canOrganize()){navigate('organization');return;}
   if(section==='devices'){if(canManageDevices()){pendingDeleteId=null;navigate('device-manage');}else{navigate('my-devices');}return;}
   if(section==='monitor'){navigate('monitor');startMonitorHistory();return;}
+  if(section==='service'){navigate('service');return;}
   if(section==='camera'){cameraFocusId=null;navigate('camera');return;}
   if(section==='alerts'){navigate('alerts');return;}
   const needsHome=view!=='company'||companyTab!=='home';companyTab='home';if(needsHome)navigate('company');
@@ -812,6 +830,7 @@ function bindPortal(){
   window.scrollTo({top:0});
  });
  bindMonitor();
+ bindService();
  bindCameraWall();
  const alertDevice=document.querySelector('#alert-device-filter');if(alertDevice)alertDevice.onchange=()=>{alertDeviceFilter=alertDevice.value;render();};
  const alertLevel=document.querySelector('#alert-level-filter');if(alertLevel)alertLevel.onchange=()=>{alertLevelFilter=alertLevel.value;render();};
@@ -846,7 +865,7 @@ function bindPortal(){
 }
 /* ===== 实时刷新：只替换数据节点，保留表单输入、地图与滚动位置 ===== */
 function bindLiveDeviceButtons(scope){
- (scope||document).querySelectorAll('[data-device]').forEach(button=>button.onclick=()=>openDevice(button.dataset.device));
+ (scope||document).querySelectorAll('button[data-device]').forEach(button=>button.onclick=()=>openDevice(button.dataset.device));
 }
 function refreshSensorCards(s,d){
  const warnings=alarms(s,d);
