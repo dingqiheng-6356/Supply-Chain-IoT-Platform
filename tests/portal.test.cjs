@@ -93,7 +93,7 @@ assert.equal(run('companyId'),'company-c');assert.equal(run('deviceId'),'ENV-001
 assert.equal(run('JSON.stringify(platformHealth([]))'),JSON.stringify({total:0,online:0,offline:0,warning:0,normal:0}));
 console.log('Admin checks passed: single-company totals, management titles and guarded device navigation.');
 
-assert.equal(run("platform.chains.some(c=>c.id==='livestock'&&c.name==='牧业链')"),true);
+assert.equal(run("platform.chains.some(c=>c.id==='livestock'&&c.name==='农业链')"),true);
 assert.equal(run("platform.categories.find(c=>c.id==='breeding').chainId"),'livestock');
 assert.equal(run("platform.categories.find(c=>c.id==='breeding').sceneIds.join(',')"),'pig-house');
 run("currentUser=users.find(u=>u.role==='admin');openCompany('company-c')");

@@ -43,7 +43,7 @@ python platform_server.py
 | `admin` | 周宁 | 平台管理员 | 平台总览与公司管理 |
 
 - 默认 Web 端口 `8002`，MQTT 端口 `1883`
-- 牧业链演示设备：`ENV-001`（正常）、`ENV-002`（氨气超标告警）、`ENV-003`（离线）
+- 农业链演示设备：`ENV-001`（正常）、`ENV-002`（氨气超标告警）、`ENV-003`（离线）
 - 启动参数：`--port`、`--mqtt-port`、`--database`、`--production`、`--public-origin`
 
 

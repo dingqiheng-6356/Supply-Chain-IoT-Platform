@@ -1,7 +1,7 @@
 {
   "chains": [{
     "id": "livestock",
-    "name": "牧业链",
+    "name": "农业链",
     "icon": "environment",
     "color": "green",
     "status": "online",
