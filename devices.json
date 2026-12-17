@@ -1,0 +1,225 @@
+{
+  "scenes": [
+    {
+      "id": "pig-house",
+      "name": "猪舍温湿氨气检测",
+      "subtitle": "养殖环境监测",
+      "description": "持续关注温度、湿度与氨气浓度，让养殖环境一目了然。",
+      "icon": "environment",
+      "color": "green",
+      "metrics": [
+        {"key": "temperature", "name": "温度", "unit": "℃", "min": 18, "max": 30, "icon": "temperature"},
+        {"key": "humidity", "name": "湿度", "unit": "%", "min": 40, "max": 75, "icon": "humidity"},
+        {"key": "ammonia", "name": "氨气浓度", "unit": "ppm", "min": 0, "max": 20, "icon": "environment"}
+      ]
+    }
+  ],
+  "devices": [
+    {
+      "id": "ENV-001", "sceneId": "pig-house", "name": "东侧环境监测站", "location": "1 号猪舍 · 东侧",
+      "lng": 119.2132, "lat": 36.7731,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 25.6, "humidity": 62.4, "ammonia": 8.2},
+      "history": {
+        "temperature": [22.8, 23.8, 23.0, 24.8, 24.3, 26.1, 25.1, 25.6],
+        "humidity": [55.5, 58.0, 56.2, 60.5, 59.3, 63.6, 61.2, 62.4],
+        "ammonia": [7.3, 7.6, 7.4, 8.0, 7.8, 8.4, 8.0, 8.2]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-002", "sceneId": "pig-house", "name": "西侧环境监测站", "location": "1 号猪舍 · 西侧",
+      "lng": 119.2098, "lat": 36.7722,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 28.1, "humidity": 68.5, "ammonia": 23.6},
+      "history": {
+        "temperature": [25.0, 26.1, 25.3, 27.3, 26.7, 28.7, 27.5, 28.1],
+        "humidity": [61.0, 63.7, 61.6, 66.4, 65.1, 69.9, 67.1, 68.5],
+        "ammonia": [21.0, 21.9, 21.2, 22.9, 22.4, 24.1, 23.1, 23.6]
+      },
+      "diagnostics": [{"type": "SENSOR_THRESHOLD_HIGH", "level": "warning", "message": "氨气浓度超过配置上限", "source": "NH3 / ADC channel 3"}],
+      "companyId": "company-c"
+    },
+    {
+      "id": "ENV-003", "sceneId": "pig-house", "name": "中部环境监测站", "location": "1 号猪舍 · 中部",
+      "lng": 119.2114, "lat": 36.7704,
+      "online": false, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 24.3, "humidity": 60.1, "ammonia": 7.5},
+      "history": {
+        "temperature": [21.6, 22.6, 21.9, 23.6, 23.1, 24.8, 23.8, 24.3],
+        "humidity": [53.5, 55.9, 54.1, 58.3, 57.1, 61.3, 58.9, 60.1],
+        "ammonia": [6.7, 7.0, 6.8, 7.3, 7.1, 7.7, 7.3, 7.5]
+      },
+      "diagnostics": [{"type": "DEVICE_OFFLINE", "level": "error", "message": "未收到设备心跳，请检查电源与网络", "source": "MQTT / heartbeat"}],
+      "companyId": "company-c"
+    },
+    {
+      "id": "ENV-004", "sceneId": "pig-house", "name": "北侧环境监测站", "location": "1 号猪舍 · 北侧",
+      "lng": 119.2126, "lat": 36.7742,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 24.9, "humidity": 59.6, "ammonia": 7.0},
+      "history": {
+        "temperature": [23.4, 24.1, 23.8, 24.6, 24.2, 25.0, 24.5, 24.9],
+        "humidity": [57.2, 58.6, 57.9, 59.4, 58.8, 60.2, 59.1, 59.6],
+        "ammonia": [6.2, 6.6, 6.4, 6.9, 6.7, 7.1, 6.8, 7.0]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-005", "sceneId": "pig-house", "name": "南侧环境监测站", "location": "1 号猪舍 · 南侧",
+      "lng": 119.2108, "lat": 36.7695,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 27.4, "humidity": 64.8, "ammonia": 10.0},
+      "history": {
+        "temperature": [26.1, 26.8, 26.3, 27.2, 26.9, 27.6, 27.1, 27.4],
+        "humidity": [62.5, 63.9, 62.8, 64.6, 63.7, 65.2, 64.3, 64.8],
+        "ammonia": [9.1, 9.6, 9.3, 9.9, 9.5, 10.2, 9.8, 10.0]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-006", "sceneId": "pig-house", "name": "通风口监测站", "location": "1 号猪舍 · 通风口",
+      "lng": 119.2142, "lat": 36.7712,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 24.0, "humidity": 54.7, "ammonia": 5.6},
+      "history": {
+        "temperature": [22.8, 23.5, 23.1, 23.9, 23.4, 24.2, 23.7, 24.0],
+        "humidity": [52.4, 53.8, 52.9, 54.5, 53.6, 55.1, 54.2, 54.7],
+        "ammonia": [4.8, 5.2, 5.0, 5.5, 5.2, 5.7, 5.4, 5.6]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-007", "sceneId": "pig-house", "name": "饲料区监测站", "location": "1 号猪舍 · 饲料区",
+      "lng": 119.2085, "lat": 36.7738,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 25.7, "humidity": 61.6, "ammonia": 8.4},
+      "history": {
+        "temperature": [24.6, 25.2, 24.8, 25.6, 25.1, 25.9, 25.4, 25.7],
+        "humidity": [59.3, 60.7, 59.8, 61.4, 60.5, 62.0, 61.1, 61.6],
+        "ammonia": [7.6, 8.0, 7.8, 8.3, 8.0, 8.5, 8.2, 8.4]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-008", "sceneId": "pig-house", "name": "饮水区监测站", "location": "1 号猪舍 · 饮水区",
+      "lng": 119.2121, "lat": 36.7682,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 25.1, "humidity": 58.4, "ammonia": 7.7},
+      "history": {
+        "temperature": [23.9, 24.6, 24.2, 25.0, 24.5, 25.3, 24.8, 25.1],
+        "humidity": [56.1, 57.5, 56.6, 58.2, 57.3, 58.8, 57.9, 58.4],
+        "ammonia": [6.9, 7.3, 7.1, 7.6, 7.3, 7.8, 7.5, 7.7]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-009", "sceneId": "pig-house", "name": "出入口监测站", "location": "1 号猪舍 · 出入口",
+      "lng": 119.2153, "lat": 36.7726,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 26.5, "humidity": 63.1, "ammonia": 9.1},
+      "history": {
+        "temperature": [25.4, 26.0, 25.6, 26.4, 25.9, 26.7, 26.2, 26.5],
+        "humidity": [60.8, 62.2, 61.3, 62.9, 62.0, 63.5, 62.6, 63.1],
+        "ammonia": [8.3, 8.7, 8.5, 9.0, 8.7, 9.2, 8.9, 9.1]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-010", "sceneId": "pig-house", "name": "二号舍东侧监测站", "location": "2 号猪舍 · 东侧",
+      "lng": 119.2129, "lat": 36.7751,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 25.2, "humidity": 60.3, "ammonia": 8.0},
+      "history": {
+        "temperature": [24.2, 24.8, 24.4, 25.1, 24.7, 25.4, 24.9, 25.2],
+        "humidity": [58.1, 59.4, 58.6, 60.1, 59.3, 60.8, 59.8, 60.3],
+        "ammonia": [7.2, 7.6, 7.4, 7.9, 7.6, 8.1, 7.8, 8.0]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-011", "sceneId": "pig-house", "name": "二号舍西侧监测站", "location": "2 号猪舍 · 西侧",
+      "lng": 119.2097, "lat": 36.7743,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 24.6, "humidity": 58.6, "ammonia": 7.3},
+      "history": {
+        "temperature": [23.6, 24.2, 23.8, 24.5, 24.0, 24.8, 24.3, 24.6],
+        "humidity": [56.4, 57.8, 56.9, 58.4, 57.5, 59.0, 58.1, 58.6],
+        "ammonia": [6.5, 6.9, 6.7, 7.2, 6.9, 7.4, 7.1, 7.3]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-012", "sceneId": "pig-house", "name": "二号舍北侧监测站", "location": "2 号猪舍 · 北侧",
+      "lng": 119.2135, "lat": 36.7736,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 27.3, "humidity": 64.2, "ammonia": 10.2},
+      "history": {
+        "temperature": [26.3, 26.9, 26.5, 27.2, 26.8, 27.5, 27.0, 27.3],
+        "humidity": [61.9, 63.3, 62.4, 64.0, 63.1, 64.6, 63.7, 64.2],
+        "ammonia": [9.4, 9.8, 9.6, 10.1, 9.8, 10.3, 10.0, 10.2]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-013", "sceneId": "pig-house", "name": "二号舍南侧监测站", "location": "2 号猪舍 · 南侧",
+      "lng": 119.2112, "lat": 36.7689,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 23.9, "humidity": 55.9, "ammonia": 5.9},
+      "history": {
+        "temperature": [22.9, 23.5, 23.1, 23.8, 23.3, 24.0, 23.6, 23.9],
+        "humidity": [53.7, 55.1, 54.2, 55.7, 54.8, 56.3, 55.4, 55.9],
+        "ammonia": [5.1, 5.5, 5.3, 5.8, 5.5, 6.0, 5.7, 5.9]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-014", "sceneId": "pig-house", "name": "二号舍通风口监测站", "location": "2 号猪舍 · 通风口",
+      "lng": 119.2146, "lat": 36.7719,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 26.1, "humidity": 62.1, "ammonia": 8.9},
+      "history": {
+        "temperature": [25.1, 25.7, 25.3, 26.0, 25.6, 26.3, 25.8, 26.1],
+        "humidity": [59.8, 61.2, 60.3, 61.9, 61.0, 62.5, 61.6, 62.1],
+        "ammonia": [8.1, 8.5, 8.3, 8.8, 8.5, 9.0, 8.7, 8.9]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-015", "sceneId": "pig-house", "name": "二号舍饲料区监测站", "location": "2 号猪舍 · 饲料区",
+      "lng": 119.2088, "lat": 36.7729,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 25.7, "humidity": 59.9, "ammonia": 7.8},
+      "history": {
+        "temperature": [24.7, 25.3, 24.9, 25.6, 25.2, 25.9, 25.4, 25.7],
+        "humidity": [57.6, 59.0, 58.1, 59.7, 58.8, 60.3, 59.4, 59.9],
+        "ammonia": [7.0, 7.4, 7.2, 7.7, 7.4, 7.9, 7.6, 7.8]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-016", "sceneId": "pig-house", "name": "二号舍饮水区监测站", "location": "2 号猪舍 · 饮水区",
+      "lng": 119.2124, "lat": 36.7698,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 24.3, "humidity": 57.5, "ammonia": 6.9},
+      "history": {
+        "temperature": [23.3, 23.9, 23.5, 24.2, 23.7, 24.4, 24.0, 24.3],
+        "humidity": [55.2, 56.6, 55.7, 57.3, 56.4, 57.9, 57.0, 57.5],
+        "ammonia": [6.1, 6.5, 6.3, 6.8, 6.5, 7.0, 6.7, 6.9]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    },
+    {
+      "id": "ENV-017", "sceneId": "pig-house", "name": "二号舍出入口监测站", "location": "2 号猪舍 · 出入口",
+      "lng": 119.2151, "lat": 36.7748,
+      "online": true, "sampleInterval": 60, "cameraUrl": "mock",
+      "values": {"temperature": 27.0, "humidity": 62.8, "ammonia": 9.6},
+      "history": {
+        "temperature": [26.0, 26.6, 26.2, 26.9, 26.5, 27.2, 26.7, 27.0],
+        "humidity": [60.5, 61.9, 61.0, 62.6, 61.7, 63.2, 62.3, 62.8],
+        "ammonia": [8.8, 9.2, 9.0, 9.5, 9.2, 9.7, 9.4, 9.6]
+      },
+      "diagnostics": [], "companyId": "company-c"
+    }
+  ]
+}
