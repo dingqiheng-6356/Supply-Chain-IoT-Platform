@@ -22,6 +22,26 @@ import sms
 ROOT = Path(__file__).resolve().parent
 
 
+def amap_config(config_path=None):
+    """Read local JS API credentials on demand; environment settings take priority."""
+    key = os.environ.get('AMAP_KEY', '').strip()
+    security_code = os.environ.get('AMAP_SECURITY_CODE', '').strip()
+    path = Path(config_path) if config_path is not None else ROOT / 'data' / 'amap.local.json'
+    local = {}
+    if not (key and security_code) and path.exists():
+        try:
+            local = json.loads(path.read_text(encoding='utf-8-sig'))
+            if not isinstance(local, dict):
+                raise ValueError('Expected an object')
+            for field in ('key', 'securityCode'):
+                if field in local and not isinstance(local[field], str):
+                    raise ValueError('Expected a string')
+        except (OSError, ValueError, UnicodeError):
+            raise RegistryError('本机高德地图配置无法读取，请检查 data/amap.local.json 的 JSON 格式。', 500)
+    return {'key': key or local.get('key', '').strip(),
+            'securityCode': security_code or local.get('securityCode', '').strip()}
+
+
 class PlatformHandler(Handler):
     def local_origin(self):
         host = self.headers.get('Host', '')
@@ -115,10 +135,10 @@ class PlatformHandler(Handler):
                               'mqttTls':getattr(self.server,'mqtt_tls',False),
                               'demoAccounts':not getattr(self.server,'production',False),
                               'retentionDays':registry.retention_days,
+                              'hourlyRetentionDays':registry.hourly_retention_days,
                               'localOnly': getattr(self.server, 'mqtt_local_only', False)})
             elif method == 'GET' and path == '/api/map/config':
-                self.respond({'key': os.environ.get('AMAP_KEY', '').strip(),
-                              'securityCode': os.environ.get('AMAP_SECURITY_CODE', '').strip()})
+                self.respond(amap_config())
             elif method == 'POST' and path == '/api/auth/register/code':
                 data = self.body()
                 result = registry.accounts.send_register_code(data.get('phone'))
@@ -419,7 +439,8 @@ class LocalBroker:
         broker = Broker({'listeners': {'default': listener},
                          'plugins': {'platform_mqtt.DeviceAccessPlugin': {
                              'database': self.registry.database, 'root': str(self.registry.root),
-                             'retention_days':self.registry.retention_days}}})
+                             'retention_days':self.registry.retention_days,
+                             'hourly_retention_days':self.registry.hourly_retention_days}}})
         await broker.start()
         self.ready.set()
         try:
@@ -469,7 +490,7 @@ def parse_args(argv=None):
     parser.add_argument('--mqtt-ca',type=Path,help='供设备信任的根 CA PEM 公钥证书')
     parser.add_argument('--no-mqtt',action='store_true',help='不启动内置 MQTT Broker（仅 Web 模式，适合不开放 1883 端口的云平台）')
     parser.add_argument('--production',action='store_true',help='禁用演示账号，并要求 HTTPS / MQTTS')
-    parser.add_argument('--retention-days',type=int,default=90)
+    parser.add_argument('--retention-days',type=int,default=0,help='原始历史保留天数；0 表示不设自动过期时间（默认）')
     parser.add_argument('--database', type=Path, default=ROOT / 'data' / 'platform.sqlite3')
     parser.add_argument('--device', default='/dev/ttyUSB0')
     parser.add_argument('--baudrate', type=int, default=9600)
@@ -492,8 +513,8 @@ def parse_args(argv=None):
         value=getattr(args,field)
         if value is not None and (isinstance(value,bool) or not isinstance(value,int) or not 1<=value<=65535):
             parser.error(f'{field} 必须为 1–65535')
-    if isinstance(args.retention_days,bool) or not isinstance(args.retention_days,int) or not 1<=args.retention_days<=3650:
-        parser.error('retention-days 必须为 1–3650')
+    if isinstance(args.retention_days,bool) or not isinstance(args.retention_days,int) or not 0<=args.retention_days<=3650:
+        parser.error('retention-days 必须为 0–3650；0 表示不设自动过期时间')
     for cert,key in [(args.https_cert,args.https_key),(args.mqtt_cert,args.mqtt_key)]:
         if bool(cert)!=bool(key):
             parser.error('证书和私钥必须成对指定')
@@ -608,7 +629,8 @@ def main():
             print(f'板子接入：{server.device_host}:{server.device_port}（'+('TLS' if server.mqtt_tls else '本机明文 MQTT')+'）',flush=True)
         else:
             print('MQTT Broker 已禁用（--no-mqtt）：仅提供网页与接口。',flush=True)
-        print(f'历史保留 {args.retention_days} 天；Ctrl+C 停止。',flush=True)
+        retention_note=f'原始历史保留 {args.retention_days} 天' if args.retention_days else '历史数据不设自动过期时间'
+        print(f'{retention_note}；Ctrl+C 停止。',flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

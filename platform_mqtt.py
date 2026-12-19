@@ -11,12 +11,14 @@ class DeviceAccessPlugin(BaseAuthPlugin, BaseTopicPlugin):
     class Config:
         database: str
         root: str
-        retention_days: int = 90
+        retention_days: int = 0
+        hourly_retention_days: int = 0
 
     def __init__(self, context):
         super().__init__(context)
         self.registry = DeviceRegistry(self.config.database, self.config.root, import_demo=False,
-                                       retention_days=self.config.retention_days)
+                                       retention_days=self.config.retention_days,
+                                       hourly_retention_days=self.config.hourly_retention_days)
 
     async def authenticate(self, *, session):
         return session.client_id == session.username and self.registry.authenticate_device(session.username, session.password)

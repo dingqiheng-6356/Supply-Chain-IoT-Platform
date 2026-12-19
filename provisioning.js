@@ -1,5 +1,5 @@
 /* Server-backed device registration. Static previews keep the original demo inventory. */
-let platformBackend=false,platformInfo=null,serverDevices=[],connectionResult=null,registryError='',registryLoaded=false;
+let platformBackend=false,platformInfo=null,serverDevices=[],connectionResult=null,registryError='',registryLoaded=false,registryUpdatedAt=0;
 let registryTimer=null,registryController=null,registrySession='',registryRequest=0,registryBusy=false;
 async function platformRequest(path,options={}){
  let response;
@@ -33,13 +33,13 @@ function mergeServerDevices(rows){
  if(typeof liveReapply==='function')liveReapply();
 }
 function resetRegistry(){
- clearTimeout(registryTimer);registryController?.abort();registrySession='';registryRequest++;serverDevices=[];registryLoaded=false;registryError='';connectionResult=null;
+ clearTimeout(registryTimer);registryController?.abort();registrySession='';registryRequest++;serverDevices=[];registryLoaded=false;registryError='';registryUpdatedAt=0;connectionResult=null;
  devices=devices.filter(d=>!d.provisioned);
 }
 async function refreshRegistry(){
  const userId=currentUser?.id,generation=registryRequest;
  const data=await platformRequest('devices');
- if(currentUser?.id===userId&&registryRequest===generation){mergeServerDevices(data.devices);registryLoaded=true;registryError='';}
+ if(currentUser?.id===userId&&registryRequest===generation){mergeServerDevices(data.devices);registryLoaded=true;registryError='';registryUpdatedAt=Date.now();}
 }
 function syncRegistryPolling(){
  const session=platformBackend&&currentUser?currentUser.id:'';
@@ -51,7 +51,7 @@ function syncRegistryPolling(){
   try{
    const data=await platformRequest('devices',{signal:registryController.signal});
    if(registrySession!==session)return;
-   mergeServerDevices(data.devices);registryLoaded=true;registryError='';
+   mergeServerDevices(data.devices);registryLoaded=true;registryError='';registryUpdatedAt=Date.now();
   }catch(error){
    if(registrySession!==session)return;
    if(error.status===401){resetRegistry();sessionStorage.removeItem('workspace-user');currentUser=null;companyId=null;notice='登录已过期，请重新登录。';render();return;}
@@ -61,6 +61,7 @@ function syncRegistryPolling(){
    clearTimeout(timer);
    if(registrySession===session){
     updateProvisioningStatus();
+    if(view==='whiteboards'&&typeof syncShowcaseDashboard==='function')syncShowcaseDashboard();
     if(!registryBusy&&['company','detail','alerts'].includes(view)&&!overviewDeviceOpen&&!document.querySelector('#news-publish-form')&&!document.activeElement?.closest('input,select,textarea,[contenteditable="true"]')&&![...alertDrafts.values()].some(v=>String(v).trim()))render(true);
     registryTimer=setTimeout(poll,2000);
    }

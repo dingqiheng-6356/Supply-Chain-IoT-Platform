@@ -338,11 +338,16 @@ function consoleDeviceRows(query=''){
  return rows.map(raw=>{const d=effective(raw),s=deviceScene(d),[label,color]=status(s,d);return `<tr><td><button class="ov-device-name" data-device="${safe(d.id)}">${icon('device')} ${safe(d.name)}</button></td><td><code>${safe(d.id)}</code></td><td><span class="badge ${color}"><i></i>${label}</span></td><td>${safe(d.location)}${platformBackend?`<small>${safe(companyScenes.find(s=>s.id===d.workspaceSceneId)?.name||'未分组')}</small>`:''}</td><td><button class="ov-view-link" data-device="${safe(d.id)}">查看 ${icon('arrow')}</button></td></tr>`;}).join('')||'<tr><td colspan="5" class="console-no-results">未找到匹配设备</td></tr>';
 }
 let amapLoader=null,amapConfigCache=null,deviceMapInstance=null,deviceMapContainer=null,deviceMapMarkers=[],deviceMapInfo=null,deviceMapCenter=null,deviceMapPickId=null,deviceMapPickHint=null,deviceMapPickHandler=null;
+let deviceMapRequest=0,deviceMapLoading=false,deviceMapReady=false,deviceMapLoadTimer=null,deviceMapMarkersStamp='';
 function resolveAmapConfig(){
  if(amapConfigCache)return Promise.resolve(amapConfigCache);
- const merge=extra=>{amapConfigCache={...((platform&&platform.map)||{}),...(extra||{})};return amapConfigCache;};
+ const merge=extra=>{const cfg={...((platform&&platform.map)||{}),...(extra||{})};if(cfg.key)amapConfigCache=cfg;return cfg;};
  if(typeof platformBackend==='undefined'||!platformBackend)return Promise.resolve(merge());
- return fetch('./api/map/config',{cache:'no-store',credentials:'same-origin'}).then(response=>response.ok?response.json():{}).then(merge).catch(()=>merge());
+ return fetch('./api/map/config',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000)}).then(async response=>{
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'地图配置读取失败，请稍后重试。');
+  return merge(data);
+ });
 }
 function loadAMap(cfg){
  if(window.AMap)return Promise.resolve(window.AMap);
@@ -350,34 +355,44 @@ function loadAMap(cfg){
  if(typeof cfg.securityCode==='string'&&cfg.securityCode.trim())window._AMapSecurityConfig={securityJsCode:cfg.securityCode.trim()};
  amapLoader=new Promise((resolve,reject)=>{
   const script=document.createElement('script');
+  const fail=message=>{clearTimeout(timer);script.remove();reject(new Error(message));};
+  const timer=setTimeout(()=>fail('高德地图加载超时，请检查网络后重试。'),15000);
   script.async=true;
   script.src='https://webapi.amap.com/maps?v=2.0&key='+encodeURIComponent(String(cfg.key||'').trim())+'&plugin=AMap.Scale';
-  script.onload=()=>window.AMap?resolve(window.AMap):reject(new Error('高德地图加载失败，请检查 Key 是否有效。'));
-  script.onerror=()=>{amapLoader=null;reject(new Error('高德地图脚本加载失败，请检查网络或 Key 配置。'));};
+  script.onload=()=>{clearTimeout(timer);if(window.AMap)resolve(window.AMap);else fail('高德地图加载失败，请检查 Key 和安全密钥。');};
+  script.onerror=()=>fail('高德地图脚本加载失败，请检查网络后重试。');
   document.head.appendChild(script);
- });
+ }).catch(error=>{amapLoader=null;throw error;});
  return amapLoader;
 }
 function disposeDeviceMap(){
+ if(typeof disposeFarmMapArea==='function')disposeFarmMapArea();
+ cancelDeviceMapPick();clearTimeout(deviceMapLoadTimer);deviceMapRequest++;deviceMapLoading=false;deviceMapReady=false;deviceMapMarkersStamp='';
  if(deviceMapInstance){try{deviceMapInstance.clearMap();}catch(error){}deviceMapInstance.destroy();}
  deviceMapInstance=null;deviceMapContainer=null;deviceMapMarkers=[];deviceMapInfo=null;deviceMapCenter=null;
 }
+function deviceMapHasCoordinates(device){
+ return [device.lng,device.lat].every(v=>v!==null&&v!==undefined&&String(v).trim()!==''&&Number.isFinite(Number(v)))&&Math.abs(Number(device.lng))<=180&&Math.abs(Number(device.lat))<=90;
+}
 function deviceMapPoint(device,index,center){
- const lng=Number(device.lng),lat=Number(device.lat);
- if(Number.isFinite(lng)&&Number.isFinite(lat))return [lng,lat];
+ if(deviceMapHasCoordinates(device))return [Number(device.lng),Number(device.lat)];
  const angle=(index%8)/8*Math.PI*2,radius=0.0014+Math.floor(index/8)*0.0011;
  return [center[0]+Math.sin(angle)*radius,center[1]+Math.cos(angle)*radius];
 }
 function deviceMapMarkerList(list,center,infoWindow){
  return list.map((raw,index)=>{
-  const d=effective(raw),[label,color]=status(deviceScene(d),d);
+  const d=effective(raw),[label,color]=platformBackend&&registryError?['连接中断','gray']:status(deviceScene(d),d);
   const pin=document.createElement('button');
-  pin.type='button';pin.className='map-pin '+color;pin.title=d.name+' · '+label;
+  pin.type='button';pin.className='map-pin '+color;pin.title=d.name+' · '+label+(deviceMapHasCoordinates(d)?'':' · 未配置坐标，位置为示意');
+  pin.setAttribute('aria-label',pin.title);
+  if(deviceMapContainer?.classList.contains('farm-device-map')&&index%6===0)pin.classList.add('farm-pin-labelled');
   pin.innerHTML='<i></i><span>'+safe(d.name)+'</span>';
   const position=deviceMapPoint(d,index,center);
   pin.addEventListener('click',()=>{
-   const readings=(d.metrics||[]).slice(0,2).map(m=>`<span>${safe(m.name)} <b>${Number.isFinite(d.values?.[m.key])?safe(d.values[m.key]):'—'}</b> ${safe(m.unit)}</span>`).join('');
-   infoWindow.setContent(`<div class="ov-map-pop"><strong>${safe(d.name)}</strong><small>${safe(d.location)}</small><p>${readings||'<span>暂无实时读数</span>'}</p><div class="ov-map-pop-actions">${canManageDevices()?`<button type="button" class="ghost" data-map-locate="${safe(d.id)}">设置坐标</button>`:''}<button type="button" data-map-device="${safe(d.id)}">查看设备</button></div></div>`);
+   const latest=companyDevices().find(row=>row.id===d.id);if(!latest)return;
+   const current=effective(latest),metrics=deviceScene(current)?.metrics||[],state=platformBackend&&registryError?'连接中断 · 最后读数':status(deviceScene(current),current)[0];
+   const readings=metrics.slice(0,3).map(m=>`<span>${safe(m.name)} <b>${Number.isFinite(current.values?.[m.key])?safe(current.values[m.key]):'—'}</b> ${safe(m.unit)}</span>`).join('');
+   infoWindow.setContent(`<div class="ov-map-pop"><strong>${safe(current.name)}</strong><small>${safe(current.location)} · ${safe(state)}${deviceMapHasCoordinates(current)?'':' · 位置示意'}</small><p>${readings||'<span>暂无实时读数</span>'}</p><div class="ov-map-pop-actions">${canManageDevices()?`<button type="button" class="ghost" data-map-locate="${safe(d.id)}">设置坐标</button>`:''}<button type="button" data-map-device="${safe(d.id)}">查看设备</button></div></div>`);
    infoWindow.open(deviceMapInstance,position);
    setTimeout(()=>{const action=document.querySelector('.ov-map-pop [data-map-device]');if(action)action.onclick=()=>openDevice(d.id);const locate=document.querySelector('.ov-map-pop [data-map-locate]');if(locate)locate.onclick=()=>startDeviceMapPick(d.id,d.name);},0);
   });
@@ -386,9 +401,15 @@ function deviceMapMarkerList(list,center,infoWindow){
 }
 function syncDeviceMapMarkers(){
  if(!deviceMapInstance||!deviceMapContainer||!deviceMapInfo)return;
+ const dashboard=deviceMapContainer.classList.contains('farm-device-map'),all=companyDevices();
+ if(dashboard)syncFarmMapArea(deviceMapInstance,all);
+ const list=dashboard?all.filter(raw=>deviceMapHasCoordinates(effective(raw))):all;
+ const stamp=JSON.stringify([Boolean(platformBackend&&registryError),list.map(raw=>{const d=effective(raw);return [d.id,d.name,d.location,d.lng,d.lat,status(deviceScene(d),d)];})]);
+ if(stamp===deviceMapMarkersStamp)return;
+ deviceMapMarkersStamp=stamp;
  try{deviceMapInstance.remove(deviceMapMarkers);}catch(error){}
- deviceMapMarkers=deviceMapMarkerList(companyDevices(),deviceMapCenter,deviceMapInfo);
- deviceMapContainer.dataset.mapState=deviceMapMarkers.length?'ready':'empty';
+ deviceMapMarkers=deviceMapMarkerList(list,deviceMapCenter,deviceMapInfo);
+ if(deviceMapReady)deviceMapContainer.dataset.mapState=deviceMapMarkers.length?'ready':'empty';
  if(deviceMapMarkers.length)deviceMapInstance.add(deviceMapMarkers);
 }
 function cancelDeviceMapPick(){
@@ -426,28 +447,47 @@ async function saveDeviceCoordinates(id,name,lng,lat){
  }catch(error){notice=error.message;}
  render();
 }
+function deviceMapShowStatus(container,state,message){
+ container.dataset.mapState=state;
+ let status=container.querySelector('.device-map-status');
+ if(!status){status=document.createElement('div');status.className='device-map-status';container.appendChild(status);}
+ status.innerHTML='<span>'+safe(message)+'</span>'+(state==='error'?'<button type="button" class="secondary" data-map-retry>重试地图</button>':'');
+ const stage=container.closest('.farm-map-stage'),feedback=stage?.querySelector('[data-map-feedback]');
+ if(feedback)feedback.textContent=message;
+ (stage||container).querySelectorAll('[data-map-retry]').forEach(button=>button.onclick=()=>{amapConfigCache=null;disposeDeviceMap();bindDeviceMap();});
+}
 function bindDeviceMap(){
  const container=document.querySelector('#device-map');
  if(!container)return;
  if(deviceMapInstance&&deviceMapContainer===container){syncDeviceMapMarkers();return;}
+ if(deviceMapLoading&&deviceMapContainer===container)return;
  disposeDeviceMap();
- const list=companyDevices();
+ deviceMapContainer=container;deviceMapLoading=true;
+ const request=deviceMapRequest,current=()=>request===deviceMapRequest&&document.body.contains(container);
+ deviceMapShowStatus(container,'loading','正在连接高德地图…');
  resolveAmapConfig().then(cfg=>{
-  if(!document.body.contains(container))return;
-  if(!cfg||typeof cfg.key!=='string'||!cfg.key.trim()){container.dataset.mapState='error';container.innerHTML='<div class="device-map-status">未配置高德地图 Key：请设置环境变量 AMAP_KEY（可选 AMAP_SECURITY_CODE）后重启服务，刷新页面即可显示真实地图。</div>';return;}
+  if(!current())return;
+  if(!cfg||typeof cfg.key!=='string'||!cfg.key.trim())throw new Error('尚未配置高德地图 Key，填写本机地图配置后点击重试。');
   return loadAMap(cfg).then(AMap=>{
-   if(!document.body.contains(container))return;
-   const center=Array.isArray(cfg.center)&&cfg.center.length===2?cfg.center:[116.397477,39.908692];
-   deviceMapInstance=new AMap.Map(container,{center,zoom:cfg.zoom||16,viewMode:'2D',mapStyle:'amap://styles/whitesmoke',resizeEnable:true});
-   deviceMapInstance.addControl(new AMap.Scale());
+   if(!current())return;
+   const center=Array.isArray(cfg.center)&&cfg.center.length===2&&deviceMapHasCoordinates({lng:cfg.center[0],lat:cfg.center[1]})?cfg.center.map(Number):[116.397477,39.908692];
+   const dashboard=container.classList.contains('farm-device-map');
+   const map=new AMap.Map(container,{center,zoom:Number(cfg.zoom)||16,viewMode:'2D',mapStyle:'amap://styles/whitesmoke',resizeEnable:true,...(dashboard?{showLabel:false,features:['bg','road']}: {})});
+   deviceMapInstance=map;deviceMapCenter=center;
+   map.addControl(new AMap.Scale());
    deviceMapInfo=new AMap.InfoWindow({offset:new AMap.Pixel(0,-16),closeWhenClickMap:true});
-   deviceMapContainer=container;deviceMapCenter=center;
-   deviceMapMarkers=deviceMapMarkerList(list,center,deviceMapInfo);
-   container.querySelector('.device-map-status')?.remove();
-   container.dataset.mapState=deviceMapMarkers.length?'ready':'empty';
-   if(deviceMapMarkers.length){deviceMapInstance.add(deviceMapMarkers);deviceMapInstance.setFitView(deviceMapMarkers,false,[70,45,45,45]);}
+   map.on('complete',()=>{
+    if(!current()||deviceMapInstance!==map)return;
+    clearTimeout(deviceMapLoadTimer);deviceMapReady=true;
+    container.querySelector('.device-map-status')?.remove();
+    container.dataset.mapState=deviceMapMarkers.length?'ready':'empty';
+   });
+   deviceMapLoadTimer=setTimeout(()=>{if(current()&&!deviceMapReady)deviceMapShowStatus(container,'error','高德底图暂未加载成功，请检查网络、Key 与安全密钥后重试。');},20000);
+   syncDeviceMapMarkers();
+   if(!dashboard&&deviceMapMarkers.length)map.setFitView(deviceMapMarkers,false,[85,45,45,45]);
   });
- }).catch(error=>{if(!document.body.contains(container))return;container.dataset.mapState='error';container.innerHTML='<div class="device-map-status">'+safe(error.message)+'</div>';});
+ }).catch(error=>{if(current())deviceMapShowStatus(container,'error',error.name==='TimeoutError'?'地图配置读取超时，请稍后重试。':error.message);})
+ .finally(()=>{if(request===deviceMapRequest)deviceMapLoading=false;});
 }
 function consoleDeviceArea(){
  const list=companyDevices();

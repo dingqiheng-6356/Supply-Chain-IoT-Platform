@@ -141,6 +141,7 @@ function liveRealFresh(d){
 }
 function liveShouldSimulate(d){
  if(!d)return false;
+ if(typeof platformBackend!=='undefined'&&platformBackend)return false;
  if(d.demo===true)return d.demoOnline!==false&&!liveRealFresh(d);
  const base=liveDemoBase(d);
  if(base)return base.online!==false&&!liveRealFresh(d);

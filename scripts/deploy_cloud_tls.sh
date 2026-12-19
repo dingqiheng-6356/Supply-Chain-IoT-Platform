@@ -66,7 +66,7 @@ cat > config/platform.cloud.json <<'JSON'
   "mqtt_key": "../data/tls/mqtt-key.pem",
   "mqtt_ca": "../data/tls/root-ca.pem",
   "database": "../data/platform.sqlite3",
-  "retention_days": 90,
+  "retention_days": 0,
   "production": true
 }
 JSON
