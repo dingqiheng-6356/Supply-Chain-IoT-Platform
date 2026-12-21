@@ -663,12 +663,26 @@ body.board-presenting .board-footer{flex-shrink:0;margin-top:10px}
 .farm-device-map .map-pin.blue{--farm-pin:#56aaf0}
 .farm-device-map .map-pin>i{width:6px;height:6px;background:#fff;box-shadow:none}
 .farm-device-map .map-pin>span{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);max-width:112px;padding:5px 7px;border:1px solid #fff9;border-radius:4px;background:#f2fff3ed;color:#2f7059;font-size:10px;line-height:1.3;box-shadow:0 3px 8px #14654826;opacity:0;pointer-events:none;transition:opacity .16s}
-.farm-device-map .map-pin.farm-pin-labelled>span,.farm-device-map .map-pin:is(:hover,:focus-visible)>span{opacity:1}
+.farm-device-map .map-pin:is(:hover,:focus-visible)>span{opacity:1}
+.farm-device-map .farm-map-badge{display:block;white-space:nowrap;border:2px solid white;background:#106849;box-shadow:0 0 0 5px #38997345,0 2px 8px #18493755;color:white;padding:8px 9px;font-size:12px;font-weight:600;line-height:1.2;border-radius:18px;cursor:pointer}
+.farm-device-map .farm-map-badge:is(:hover,:focus-visible){outline:3px solid #7ae8cb}
 .farm-device-map .map-pin:is(:hover,:focus-visible){transform:scale(1.12);outline:2px solid #e6ffdf;outline-offset:5px;box-shadow:0 0 0 7px color-mix(in srgb,var(--farm-pin) 25%,transparent),0 4px 10px #12593d66}
 .farm-device-map .amap-marker:has(.map-pin:is(:hover,:focus-visible)){z-index:999!important}
-@media(max-width:680px){.farm-device-map .map-pin{width:18px;height:18px;box-shadow:0 0 0 3px color-mix(in srgb,var(--farm-pin) 23%,transparent),0 2px 6px #12593d55}.farm-device-map .map-pin.farm-pin-labelled:not(:hover):not(:focus-visible)>span{opacity:0}}
+@media(max-width:680px){.farm-device-map .map-pin{width:18px;height:18px;box-shadow:0 0 0 3px color-mix(in srgb,var(--farm-pin) 23%,transparent),0 2px 6px #12593d55}}
 .farm-map-tools{position:absolute;z-index:2;top:58px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none;color:#ebfff1;font-size:10px}
-.farm-map-tools>span{text-shadow:0 1px 3px #176f55}
+.farm-map-tools>span{margin-right:auto;padding:6px 8px;border-radius:5px;background:#135844dc;color:#fff}
+.farm-map-tools select{appearance:auto;pointer-events:auto;cursor:pointer;width:auto;min-width:0;height:auto;min-height:0;margin:0;padding:6px;border-radius:5px;border:1px solid #b9e7d7;background:#f6fff9;color:#195e4a;font:inherit;font-weight:600}
+.farm-map-tools select[hidden]{display:none}
+.farm-map-stage .farm-map-tools button{color:white;background:#156b57}
+.farm-map-stage .farm-map-tools button:hover{background:#104c3d}
+.farm-map-stage{container-type:inline-size}
+.farm-device-map[data-map-extent="overview"]{border-radius:12px}
+@container (max-width:435px){
+ .farm-map-tools{flex-wrap:wrap;gap:5px;top:50px}
+ .farm-map-tools>span{flex-basis:100%;padding:3px 6px;width:fit-content;flex-grow:0}
+ .farm-map-tools button{margin-left:auto}
+ .farm-map-caption{top:12px}
+}
 .farm-map-tools button{display:flex;align-items:center;gap:4px;padding:6px 8px;border:1px solid #d9ffdd70;border-radius:4px;background:#217f6540;color:#f3fff0;font:inherit;cursor:pointer;pointer-events:auto;backdrop-filter:blur(6px)}
 .farm-map-tools button:hover{background:#ecfff02e}
 .farm-map-tools button:disabled{opacity:.45;cursor:default}

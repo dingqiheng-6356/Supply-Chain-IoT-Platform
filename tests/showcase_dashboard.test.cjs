@@ -102,6 +102,27 @@ assert.ok(single.areas[0].ring.length>=12,'one device still has a rounded map ex
 assert.ok(inRing([119.21,36.77],single.areas[0].ring));
 const distant=JSON.parse(run('JSON.stringify(farmMapAreaGeometry([{lng:119.21,lat:36.77},{lng:116.4,lat:39.9}]))'));
 assert.equal(distant.areas.length,2,'distant sites do not fill a large unrelated corridor');
+const split=JSON.parse(run(`JSON.stringify(farmMapAreaGeometry([{lng:113.64,lat:34.74},...${JSON.stringify(nearby)}]))`));
+assert.deepEqual(split.areas.map(site=>site.count),[3,1],'a distant first device does not control the initial zoom');
+assert.equal(split.missing,1);
+assert.ok(run("farmMap(farmDashboardData()).includes('data-map-site')"));
+run(`
+ globalThis.views=[];
+ globalThis.testCanvas={style:{}};
+ globalThis.requestAnimationFrame=()=>1;
+ deviceMapContainer={clientWidth:850,clientHeight:500,closest:()=>null,dataset:{},querySelector:()=>testCanvas};
+ deviceMapInstance={setFitView(sites){views.push(sites)},getZoom:()=>16,lngLatToContainer:([x,y])=>({getX:()=>x,getY:()=>y})};
+ Object.assign(farmMapAreaState,{map:deviceMapInstance,selection:0,fitOverlays:['main','remote'],areas:[{ring:[[200,100],[600,100],[500,370]]}]});
+ fitFarmMapArea(true);fitFarmMapArea(false,-1);fitFarmMapArea(false,1);fitFarmMapArea(true);
+ refreshFarmMapClip();
+`);
+assert.equal(run('JSON.stringify(views)'),JSON.stringify([['main'],['main','remote'],['remote'],['remote']]));
+assert.match(run('testCanvas.style.clipPath'),/^polygon/);
+run('deviceMapInstance.getZoom=()=>7;refreshFarmMapClip()');
+assert.equal(run('testCanvas.style.clipPath'),'','regional views show the basemap');
+run('deviceMapInstance.getZoom=()=>16;farmMapAreaState.areas[0].ring=[[1,1],[3,1],[2,3]];refreshFarmMapClip()');
+assert.equal(run('testCanvas.style.clipPath'),'','a tiny projected outline must not hide the map');
+run('deviceMapInstance=null;deviceMapContainer=null;farmMapAreaState.map=null;farmMapAreaState.frame=null;');
 assert.equal(run('farmMapAreaGeometry([{lng:null,lat:null},{lng:181,lat:91}]).areas.length'),0);
 run("devices[0].lng=119.21;devices[0].lat=36.77;devices.find(d=>d.id==='foreign').lng=116.4;devices.find(d=>d.id==='foreign').lat=39.9");
 assert.equal(run('farmMapAreaGeometry().located'),1,'the crop uses only devices authorized for the current company');

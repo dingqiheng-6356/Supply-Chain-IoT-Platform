@@ -98,7 +98,8 @@ function farmAvailability(data){
  }).join('')}</div><p class="farm-panel-note">各区域在线设备占比</p>`:'<div class="farm-empty">接入设备后显示区域在线率</div>';
 }
 // The outline encloses actual device coordinates; it is a display extent, not an administrative boundary.
-const farmMapAreaState={map:null,signature:null,overlays:[],fitOverlays:[],observer:null,resizeTimer:null};
+const farmMapEvents=['complete','mapmove','moveend','zoomchange','zoomend'];
+const farmMapAreaState={map:null,signature:null,areas:[],selection:0,overlays:[],fitOverlays:[],observer:null,resizeTimer:null,frame:null};
 function farmAreaHull(points){
  const sorted=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -125,20 +126,72 @@ function farmMapAreaGeometry(list=companyDevices()){
   const radius=Math.max(110,Math.min(200,Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.14));
   const padded=group.flatMap(p=>Array.from({length:24},(_,i)=>{const angle=i*Math.PI/12;return [p[0]+Math.cos(angle)*radius,p[1]+Math.sin(angle)*radius];}));
   const ring=farmAreaHull(padded).map(p=>[Math.max(-180,Math.min(180,origin[0]+p[0]/metersLng)),Math.max(-90,Math.min(90,origin[1]+p[1]/metersLat))]);
-  return {ring,count:group.length};
+  const center=[origin[0]+(Math.min(...xs)+Math.max(...xs))/(2*metersLng),origin[1]+(Math.min(...ys)+Math.max(...ys))/(2*metersLat)];
+  return {ring,count:group.length,center};
  });
+ // Keep remote devices available without shrinking the largest site to a single pixel.
+ areas.sort((a,b)=>b.count-a.count);
  return {located:located.length,missing:list.length-located.length,areas};
 }
-function disposeFarmMapArea(){
- farmMapAreaState.observer?.disconnect();clearTimeout(farmMapAreaState.resizeTimer);
- if(farmMapAreaState.map)try{farmMapAreaState.map.remove(farmMapAreaState.overlays);}catch{}
- Object.assign(farmMapAreaState,{map:null,signature:null,overlays:[],fitOverlays:[],observer:null,resizeTimer:null});
+// Small site outlines vanish at regional zoom levels. Clip only the visible
+// close-up, leaving the overview, marker labels and map attribution intact.
+function refreshFarmMapClip(){
+ const {map,areas}=farmMapAreaState,container=deviceMapContainer;
+ if(!map||map!==deviceMapInstance||!container)return;
+ const zoom=map.getZoom();
+ for(const area of areas){
+  if(!area.badge)continue;
+  const show=zoom<area.badgeZoom;
+  if(show!==area.showBadge){
+   area.showBadge=show;
+   if(show)area.badge.show();else area.badge.hide();
+  }
+ }
+ const canvas=container.querySelector('.amap-layers > canvas.amap-layer');
+ if(!canvas)return;
+ const w=container.clientWidth,h=container.clientHeight;
+ let clip='';
+ if(w&&h&&areas.length&&zoom>=13){
+  for(const area of areas){
+   const xy=area.ring.map(p=>map.lngLatToContainer(p));
+   const xs=xy.map(p=>p.getX()),ys=xy.map(p=>p.getY());
+   const width=Math.min(w,Math.max(...xs))-Math.max(0,Math.min(...xs));
+   const height=Math.min(h,Math.max(...ys))-Math.max(0,Math.min(...ys));
+   if(width<=0||height<=0)continue;
+   // At least one fifth of the shorter axis must remain visible.
+   if(clip||Math.min(width,height)<Math.min(w,h)*.2){clip='';break;}
+   clip='polygon('+xy.map(p=>Math.round(p.getX())+'px '+Math.round(p.getY())+'px').join(',')+')';
+  }
+ }
+ canvas.style.clipPath=clip;
+ container.dataset.mapExtent=clip?'site':'overview';
 }
-function fitFarmMapArea(immediately=false){
+function scheduleFarmMapClip(){
  const state=farmMapAreaState;
- if(state.map!==deviceMapInstance||!state.fitOverlays.length)return;
- const narrow=deviceMapContainer?.clientWidth<450;
- state.map.setFitView(state.fitOverlays,immediately,narrow?[76,46,28,28]:[82,48,62,62],18);
+ if(state.frame)return;
+ state.frame=requestAnimationFrame(()=>{state.frame=null;refreshFarmMapClip();});
+}
+function disposeFarmMapArea(){
+ const state=farmMapAreaState;
+ state.observer?.disconnect();clearTimeout(state.resizeTimer);
+ if(state.frame)cancelAnimationFrame(state.frame);
+ if(state.map){
+  for(const event of farmMapEvents)state.map.off(event,scheduleFarmMapClip);
+  if(state.overlays.length)state.map.remove(state.overlays);
+ }
+ Object.assign(state,{map:null,signature:null,areas:[],selection:0,overlays:[],fitOverlays:[],observer:null,resizeTimer:null,frame:null});
+}
+function fitFarmMapArea(immediately=false,index=farmMapAreaState.selection){
+ const state=farmMapAreaState;
+ if(!state.map||state.map!==deviceMapInstance||!state.fitOverlays.length)return;
+ const single=state.fitOverlays[index];
+ state.selection=single?index:-1;
+ const stage=deviceMapContainer.closest('.farm-map-stage');
+ const selector=stage?.querySelector('[data-map-site]');
+ if(selector)selector.value=String(state.selection);
+ const narrow=deviceMapContainer.clientWidth<450;
+ state.map.setFitView(single?[single]:state.fitOverlays,immediately,narrow?[105,32,45,32]:[95,55,48,55],18);
+ scheduleFarmMapClip();
 }
 function syncFarmMapArea(map,list){
  const container=deviceMapContainer;
@@ -146,6 +199,7 @@ function syncFarmMapArea(map,list){
  const state=farmMapAreaState;
  if(state.map!==map){
   disposeFarmMapArea();state.map=map;
+  for(const event of farmMapEvents)map.on(event,scheduleFarmMapClip);
   if(typeof ResizeObserver==='function'){
    state.observer=new ResizeObserver(()=>{clearTimeout(state.resizeTimer);state.resizeTimer=setTimeout(()=>fitFarmMapArea(true),100);});
    state.observer.observe(container);
@@ -154,11 +208,29 @@ function syncFarmMapArea(map,list){
  const points=list.map(effective).filter(deviceMapHasCoordinates).map(d=>[Number(d.lng),Number(d.lat)]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
  const stage=container.closest('.farm-map-stage'),detail=stage?.querySelector('#farm-map-area-detail'),button=stage?.querySelector('[data-map-fit]');
  if(detail)detail.textContent=points.length?`${points.length} 台设备已定位${list.length>points.length?` · ${list.length-points.length} 台未设位置`:''}`:'设备设置坐标后显示地图';
- if(button){button.disabled=!points.length;button.onclick=()=>fitFarmMapArea();}
+ if(button){button.disabled=!points.length;button.onclick=()=>fitFarmMapArea(false,-1);}
  const signature=JSON.stringify(points);if(signature===state.signature)return;
  const geometry=farmMapAreaGeometry(list);
+ const selector=stage?.querySelector('[data-map-site]');
+ if(selector){
+  selector.hidden=geometry.areas.length<2;
+  selector.innerHTML=geometry.areas.map((area,i)=>`<option value="${i}">${i?'区域 '+(i+1):'主区域'} · ${area.count} 台</option>`).join('')+'<option value="-1">全部位置</option>';
+  selector.onchange=()=>fitFarmMapArea(false,Number(selector.value));
+ }
  const overlays=[],fitOverlays=[];
- for(const area of geometry.areas){
+ for(const [index,area] of geometry.areas.entries()){
+  if(area.count>1){
+   const badge=document.createElement('button');
+   badge.type='button';badge.className='farm-map-badge';
+   badge.textContent=area.count+' 台';
+   badge.setAttribute('aria-label','放大查看此处的 '+area.count+' 台设备');
+   badge.onclick=()=>fitFarmMapArea(false,index);
+   // A badge covers the whole site only when it fits under the button.
+   const diameter=Math.max(...area.ring.map(p=>Math.hypot((p[0]-area.center[0])*Math.cos(area.center[1]*Math.PI/180),p[1]-area.center[1])*111320))*2;
+   area.badgeZoom=Math.log2(36*156543.03*Math.cos(area.center[1]*Math.PI/180)/Math.max(diameter,1));
+   area.badge=new AMap.Marker({position:area.center,content:badge,anchor:'center',zIndex:500,visible:false});
+   overlays.push(area.badge);
+  }
   const path=area.ring,closed=[...path,path[0]];
   const fill=new AMap.Polygon({path,fillColor:'#40ba90',fillOpacity:.25,strokeWeight:0,zIndex:40,bubble:true});
   fitOverlays.push(fill);overlays.push(fill);
@@ -166,11 +238,9 @@ function syncFarmMapArea(map,list){
    overlays.push(new AMap.Polyline({path:closed,strokeWeight,strokeColor,strokeOpacity,zIndex,lineJoin:'round',lineCap:'round',bubble:true}));
   }
  }
- map.remove(state.overlays);
- // An empty mask is not a valid SDK path. The empty-state UI hides the base map until coordinates arrive.
- if(geometry.areas.length)map.setMask(geometry.areas.map(area=>[area.ring]));
+ if(state.overlays.length)map.remove(state.overlays);
  if(overlays.length)map.add(overlays);
- Object.assign(state,{signature,overlays,fitOverlays});
+ Object.assign(state,{signature,overlays,fitOverlays,areas:geometry.areas,selection:0});
  container.dataset.mapArea=geometry.located?'ready':'empty';
  fitFarmMapArea(true);
 }
@@ -186,7 +256,7 @@ function farmMapPoints(data){
  }).join('');
 }
 function farmMap(data){
- return `<div class="farm-map-stage"><div class="device-map farm-device-map" id="device-map" data-map-state="loading"><span class="device-map-status">正在加载采集点地图…</span></div><div class="farm-map-fallback"><svg class="farm-site-outline" viewBox="0 0 600 760" aria-hidden="true"><defs><linearGradient id="farm-land" x2="1" y2="1"><stop stop-color="#70d345"/><stop offset="1" stop-color="#32bb8c"/></linearGradient></defs><path class="farm-land-shadow" d="M327 35 415 62 466 150 453 244 512 315 465 407 493 507 417 568 402 658 294 703 217 727 116 687 133 595 89 518 119 429 92 352 151 266 171 178 243 151 266 73Z"/><path fill="url(#farm-land)" d="M319 22 407 49 458 137 445 231 504 302 457 394 485 494 409 555 394 645 286 690 209 714 108 674 125 582 81 505 111 416 84 339 143 253 163 165 235 138 258 60Z"/><g class="farm-land-parcels"><path d="m163 165 86 71 71-35 88 34 37-4M143 253l50 91 111-22 65 76 88-4M84 339l109 5 21 107-103-35M214 451l90-129 71-3 129-17M125 582l82-64 67 45 88-53 123-16M207 518l7-67 107 23 48-76M274 563l12 127M362 510l47 45M235 138l14 98M319 22l1 179"/></g><g class="farm-land-water"><path d="m182 278 15 9 10-2 7 10-14 5-24-12Z"/><path d="m332 580 24 8 8 15-19-1-20-11Z"/></g></svg><div class="farm-map-points" id="farm-map-points">${farmMapPoints(data)}</div><span class="farm-schematic-label">采集点相对位置示意 · 非地理底图</span></div><div class="farm-map-caption"><span>${icon('environment')} 设备周边地图</span><b id="farm-map-count">${data.groups.length} 个区域 / ${data.total} 台设备</b></div><div class="farm-map-tools"><span id="farm-map-area-detail">按设备位置聚焦</span><button type="button" data-map-fit title="重新显示全部已定位设备">${icon('eye')} 定位设备</button></div><div class="farm-map-area-empty">${icon('environment')}<strong>暂无设备位置</strong><span>设置设备经纬度后自动显示周边地图</span></div><div class="farm-map-fallback-note"><span data-map-feedback>地图暂不可用，当前显示采集点示意</span><button type="button" data-map-retry>重试地图</button></div></div>`;
+ return `<div class="farm-map-stage"><div class="device-map farm-device-map" data-map-style="amap://styles/normal" id="device-map" data-map-state="loading"><span class="device-map-status">正在加载采集点地图…</span></div><div class="farm-map-fallback"><svg class="farm-site-outline" viewBox="0 0 600 760" aria-hidden="true"><defs><linearGradient id="farm-land" x2="1" y2="1"><stop stop-color="#70d345"/><stop offset="1" stop-color="#32bb8c"/></linearGradient></defs><path class="farm-land-shadow" d="M327 35 415 62 466 150 453 244 512 315 465 407 493 507 417 568 402 658 294 703 217 727 116 687 133 595 89 518 119 429 92 352 151 266 171 178 243 151 266 73Z"/><path fill="url(#farm-land)" d="M319 22 407 49 458 137 445 231 504 302 457 394 485 494 409 555 394 645 286 690 209 714 108 674 125 582 81 505 111 416 84 339 143 253 163 165 235 138 258 60Z"/><g class="farm-land-parcels"><path d="m163 165 86 71 71-35 88 34 37-4M143 253l50 91 111-22 65 76 88-4M84 339l109 5 21 107-103-35M214 451l90-129 71-3 129-17M125 582l82-64 67 45 88-53 123-16M207 518l7-67 107 23 48-76M274 563l12 127M362 510l47 45M235 138l14 98M319 22l1 179"/></g><g class="farm-land-water"><path d="m182 278 15 9 10-2 7 10-14 5-24-12Z"/><path d="m332 580 24 8 8 15-19-1-20-11Z"/></g></svg><div class="farm-map-points" id="farm-map-points">${farmMapPoints(data)}</div><span class="farm-schematic-label">采集点相对位置示意 · 非地理底图</span></div><div class="farm-map-caption"><span>${icon('environment')} 设备周边地图</span><b id="farm-map-count">${data.groups.length} 个区域 / ${data.total} 台设备</b></div><div class="farm-map-tools"><span id="farm-map-area-detail">按设备位置聚焦</span><select aria-label="选择地图显示范围" data-map-site hidden></select><button type="button" data-map-fit title="重新显示全部已定位设备">${icon('eye')} 定位设备</button></div><div class="farm-map-area-empty">${icon('environment')}<strong>暂无设备位置</strong><span>设置设备经纬度后自动显示周边地图</span></div><div class="farm-map-fallback-note"><span data-map-feedback>地图暂不可用，当前显示采集点示意</span><button type="button" data-map-retry>重试地图</button></div></div>`;
 }
 function showcaseDashboardPage(){
  const data=farmDashboardData(),name=company()?.name||'设备监测',connection=farmConnection(),tabs=boardTabBar();

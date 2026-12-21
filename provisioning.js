@@ -1,7 +1,28 @@
 /* Server-backed device registration. Static previews keep the original demo inventory. */
 let platformBackend=false,platformInfo=null,serverDevices=[],connectionResult=null,registryError='',registryLoaded=false,registryUpdatedAt=0;
 let registryTimer=null,registryController=null,registrySession='',registryRequest=0,registryBusy=false;
+// The IP site groups this company's devices under greenhouse locations.
+// Keep serverDevices and the other site's shared registry in their original form.
+function siteDeviceLocation(raw){
+ if(!platformBackend||window.location?.hostname!=='47.83.133.210'||raw.companyId!=='company-c'||typeof raw.location!=='string')return raw.location;
+ return raw.location.replace(/^\s*([12一二])\s*号\s*(?:猪舍|大棚)(?=\s*(?:[·•|/]|$))/,(_,number)=>
+  (number==='1'||number==='一'?'1':'2')+' 号大棚');
+}
+function preserveStoredLocation(path,options){
+ const match=/^devices\/([^/]+)\/settings$/.exec(path);
+ if(!match||options.method!=='POST'||typeof options.body!=='string')return options;
+ const raw=serverDevices.find(d=>encodeURIComponent(d.id)===match[1]);
+ if(!raw)return options;
+ const displayed=siteDeviceLocation(raw);
+ if(displayed===raw.location)return options;
+ const config=JSON.parse(options.body);
+ if(config?.location!==displayed.trim())return options;
+ // The settings API accepts partial updates. Never persist an unchanged display alias.
+ delete config.location;
+ return {...options,body:JSON.stringify(config)};
+}
 async function platformRequest(path,options={}){
+ options=preserveStoredLocation(path,options);
  let response;
  try{response=await fetch(`./api/${path}`,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000),...options,headers:{'Content-Type':'application/json',...options.headers}});}catch(error){throw new Error(error.name==='TimeoutError'||error.name==='AbortError'?'服务器响应超时，请稍后重试。':'无法连接平台服务，请确认本机服务已启动，再重试。');}
  let data;try{data=await response.json();}catch{throw new Error('本机平台未响应，请确认 platform_server.py 正在运行。');}
@@ -17,7 +38,7 @@ function mergeServerDevices(rows){
  serverDevices=rows;
  const legacy=platformBackend?[]:devices.filter(d=>!d.provisioned),previous=new Map(devices.filter(d=>d.provisioned).map(d=>[d.id,d]));
  const registered=rows.filter(d=>!d.deleted).map(raw=>{
-  const d={...raw,metrics:[],values:{},history:{},online:false};
+  const d={...raw,location:siteDeviceLocation(raw),metrics:[],values:{},history:{},online:false};
   for(const reading of raw.readings||[]){
    const parsed=parseTelemetry(reading.payload);if(!parsed.metrics.length)continue;
    applyTelemetry(d,{...parsed,time:new Date(reading.received*1000).toISOString(),sequence:reading.sequence,retained:false});
