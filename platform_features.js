@@ -72,11 +72,15 @@ function accountPasswordPanel(){
  if(!platformBackend)return '';
  return `<section class="panel account-password"><h2>修改登录密码</h2><p class="settings-note">密码需为 12–100 个字符。修改后所有已登录会话失效，需要重新登录。</p><form id="account-password-form"><label for="current-account-password">当前密码</label><input id="current-account-password" name="currentPassword" type="password" autocomplete="current-password" maxlength="100" required><label for="new-account-password">新密码</label><input id="new-account-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="100" required><label for="confirm-account-password">确认新密码</label><input id="confirm-account-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="100" required><p class="error" id="account-password-error" role="alert"></p><button class="primary" type="submit">修改密码并退出登录</button></form></section>`;
 }
+function historyRetentionNote(){
+ const days=platformInfo?.retentionDays;
+ return Number.isFinite(days)&&days>0?`保留最近 ${safe(days)} 天`:'历史数据不设自动过期时间';
+}
 function historyPanel(d){
  if(!platformBackend||!d.provisioned)return '';
  const query=historyQuery?.deviceId===d.id&&historyQuery?.userId===currentUser.id?historyQuery:null;
  const end=new Date(),start=new Date(end.getTime()-86400000);
- return `<section class="panel history-panel"><div class="section-heading"><h2>历史数据</h2><span class="muted small">接收时间 · 本地时区</span></div><form id="history-query-form"><div><label for="history-start">开始时间</label><input id="history-start" name="start" type="datetime-local" step="1" value="${safe(query?.startInput||localDateInput(start))}" required></div><div><label for="history-end">结束时间</label><input id="history-end" name="end" type="datetime-local" step="1" value="${safe(query?.endInput||localDateInput(end))}" required></div><button class="primary" type="submit">查询历史</button></form><p class="settings-note">保留最近 ${safe(platformInfo?.retentionDays||90)} 天；每页 200 条。时间是服务器收到消息的时间。</p><div id="history-results" aria-live="polite">${query?historyResults(query):'<p class="muted">选择时间范围后查询，实时监测继续更新。</p>'}</div></section>`;
+ return `<section class="panel history-panel"><div class="section-heading"><h2>历史数据</h2><span class="muted small">接收时间 · 本地时区</span></div><form id="history-query-form"><div><label for="history-start">开始时间</label><input id="history-start" name="start" type="datetime-local" step="1" value="${safe(query?.startInput||localDateInput(start))}" required></div><div><label for="history-end">结束时间</label><input id="history-end" name="end" type="datetime-local" step="1" value="${safe(query?.endInput||localDateInput(end))}" required></div><button class="primary" type="submit">查询历史</button></form><p class="settings-note">${historyRetentionNote()}；每页 200 条。时间是服务器收到消息的时间。</p><div id="history-results" aria-live="polite">${query?historyResults(query):'<p class="muted">选择时间范围后查询，实时监测继续更新。</p>'}</div></section>`;
 }
 function historyResults(query){
  if(query.error)return `<p class="error" role="alert">${safe(query.error)}</p>`;

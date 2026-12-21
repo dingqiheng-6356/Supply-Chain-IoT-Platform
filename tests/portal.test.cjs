@@ -5,10 +5,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const storage = new Map();
 const context = vm.createContext({
- document: {querySelector:()=>({innerHTML:''}),querySelectorAll:()=>[],addEventListener(){}},
+ document: {querySelector:()=>({innerHTML:''}),querySelectorAll:()=>[],addEventListener(){},documentElement:{style:{setProperty(){}}}},
  localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},
  sessionStorage:{setItem(){},removeItem(){},getItem(){return null;}},
- window:{scrollTo(){},matchMedia:()=>({matches:false}),addEventListener(){}},setTimeout,clearTimeout,AbortController,URL,Blob,TextDecoder,console,
+ window:{scrollTo(){},matchMedia:()=>({matches:false}),addEventListener(){}},setTimeout,clearTimeout,setInterval:()=>1,clearInterval(){},MutationObserver:class{observe(){}disconnect(){}},AbortController,URL,Blob,TextDecoder,console,
 });
 vm.runInContext(fs.readFileSync(path.join(root,'app.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'visual.js'),'utf8'),context);
@@ -19,6 +19,7 @@ vm.runInContext(fs.readFileSync(path.join(root,'platform_features.js'),'utf8'),c
 vm.runInContext(fs.readFileSync(path.join(root,'organization.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'device3d.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'whiteboard.js'),'utf8'),context);
+vm.runInContext(fs.readFileSync(path.join(root,'showcase_dashboard.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'portal.js'),'utf8').replace(/init\(\);\s*$/,''),context);
 function run(source){return vm.runInContext(source,context);}
 context.fixture={users:JSON.parse(fs.readFileSync(path.join(root,'users.json'))).users,...JSON.parse(fs.readFileSync(path.join(root,'devices.json'))),platform:JSON.parse(fs.readFileSync(path.join(root,'platform.json')))};

@@ -18,11 +18,11 @@ class RegistryError(Exception):
 
 
 class DeviceRegistry:
-    def __init__(self, database, root, import_demo=True, retention_days=90, hourly_retention_days=1095):
+    def __init__(self, database, root, import_demo=True, retention_days=0, hourly_retention_days=0):
         self.database = str(database)
         self.root = Path(root)
         self.retention_days = retention_days
-        # 小时聚合数据保留 3 年，支撑「按年/月/日/时」逐级下钻的历史视图
+        # 0 表示不设自动过期时间，原始读数与小时汇总默认都不按时间清理。
         self.hourly_retention_days = hourly_retention_days
         self.last_cleanup = 0
         Path(database).parent.mkdir(parents=True, exist_ok=True)
@@ -77,6 +77,10 @@ class DeviceRegistry:
                 yield db
         finally:
             db.close()
+
+    @staticmethod
+    def retention_cutoff(days):
+        return time.time() - days * 86400 if days > 0 else 0
 
     @staticmethod
     def digest(secret):
@@ -351,8 +355,10 @@ class DeviceRegistry:
             self.hourly_apply(db, device_id, minute, self.numeric_metrics(text), 1)
             now=time.time()
             if now-self.last_cleanup>=3600:
-                db.execute('DELETE FROM readings WHERE received < ?', (now-self.retention_days*86400,))
-                db.execute('DELETE FROM readings_hourly WHERE hour < ?', (now-self.hourly_retention_days*86400,))
+                if self.retention_days > 0:
+                    db.execute('DELETE FROM readings WHERE received < ?', (now-self.retention_days*86400,))
+                if self.hourly_retention_days > 0:
+                    db.execute('DELETE FROM readings_hourly WHERE hour < ?', (now-self.hourly_retention_days*86400,))
                 self.last_cleanup=now
 
     # 与前端 parseTelemetry 保持一致：常见中文/符号标签归一化为指标键，其余用 field_<码点> 形式
@@ -431,7 +437,7 @@ class DeviceRegistry:
                 self.authorize(user, row)
                 rows = db.execute('SELECT received, payload FROM readings WHERE device=? AND received>=? AND received<=? '
                                   'AND received>=? ORDER BY received',
-                                  (device_id, start, end, time.time() - self.retention_days * 86400)).fetchall()
+                                  (device_id, start, end, self.retention_cutoff(self.retention_days))).fetchall()
             sums = {}
             for item in rows:
                 slot = int(item['received'] // 60) * 60
@@ -447,7 +453,7 @@ class DeviceRegistry:
         with self.connect() as db:
             row = self.row(db, device_id)
             self.authorize(user, row)
-            since = time.time() - self.hourly_retention_days * 86400
+            since = self.retention_cutoff(self.hourly_retention_days)
             rows = db.execute(
                 'SELECT strftime(?, hour, \'unixepoch\', \'localtime\') AS label, metric, '
                 'SUM(total) AS total, SUM(n) AS n FROM readings_hourly '
@@ -477,7 +483,7 @@ class DeviceRegistry:
             rows = [dict(r) for r in db.execute(
                 'SELECT sequence,received,payload FROM readings WHERE device=? AND received>=? AND received<=? '
                 'AND received>=? AND (? IS NULL OR sequence<?) ORDER BY sequence DESC LIMIT ?',
-                (device_id,start,end,time.time()-self.retention_days*86400,before,before,limit+1))]
+                (device_id,start,end,self.retention_cutoff(self.retention_days),before,before,limit+1))]
         return {'readings':rows[:limit], 'nextBefore':rows[limit-1]['sequence'] if len(rows)>limit else None,
                 'retentionDays':self.retention_days}
 
@@ -550,7 +556,7 @@ class DeviceRegistry:
                             metrics=[], values={}, history={}, diagnostics=[])
                 item['readings'] = [dict(r) for r in db.execute(
                     'SELECT sequence, received, payload FROM readings WHERE device = ? AND received >= ? ORDER BY sequence DESC LIMIT 60',
-                    (row['id'],time.time()-self.retention_days*86400))][::-1]
+                    (row['id'],self.retention_cutoff(self.retention_days)))][::-1]
                 item['alertWorkflows'] = [self.alert_record(r) for r in db.execute(
                     'SELECT * FROM alert_workflows WHERE device=? ORDER BY handled_at DESC LIMIT 20', (row['id'],))]
                 result.append(item)

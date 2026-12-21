@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const context=vm.createContext({platformBackend:true,platformInfo:{retentionDays:0},currentUser:{id:'test'},safe:String});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'..','platform_features.js'),'utf8'),context);
+vm.runInContext("manualDataPanel=()=>''",context);
+const run=source=>vm.runInContext(source,context);
+assert.equal(run('historyRetentionNote()'),'历史数据不设自动过期时间');
+assert.equal(run("historyPanel({id:'sample',provisioned:true}).includes('历史数据不设自动过期时间')"),true);
+assert.equal(run("historyPanel({id:'sample',provisioned:true}).includes('90 天')"),false);
+run('platformInfo={retentionDays:7}');
+assert.equal(run('historyRetentionNote()'),'保留最近 7 天');
+run('platformInfo={}');
+assert.equal(run('historyRetentionNote()'),'历史数据不设自动过期时间');
+console.log('Retention UI checks passed: unlimited history and explicit finite policy.');

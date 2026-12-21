@@ -62,8 +62,13 @@ class LocalAPITest(unittest.TestCase):
         self.assertEqual(self.request('/api/messages', origin='https://evil.example').result, 403)
 
     def test_private_files(self):
-        for url in ['/.git/config', '/firmware/wifi_mqtt_test/secrets.h', '/serial_server.py', '/content/companies/../../users.json']:
+        for url in ['/.git/config', '/firmware/wifi_mqtt_test/secrets.h', '/serial_server.py', '/data/amap.local.json', '/content/companies/../../users.json']:
             self.assertEqual(self.request(url).result, 404)
+
+    def test_showcase_dashboard_asset(self):
+        h = self.request('/showcase_dashboard.js?v=backend')
+        self.assertEqual(h.result, 200)
+        self.assertIn(b'function showcaseDashboardPage()', h.wfile.getvalue())
 
 
 if __name__ == '__main__':

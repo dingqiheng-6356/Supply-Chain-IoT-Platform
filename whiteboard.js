@@ -60,10 +60,10 @@ function wbElementHtml(el,editing=false){
  return `<div class="wb-element wb-type-${el.type}${editing&&wbState.selected===el.id?' selected':''}${p.locked?' locked':''}" data-element-id="${safe(el.id)}" style="${style}">${body}${handles}</div>`;
 }
 function wbCanvasHtml(editing=false){const doc=wbState.current.document,c=doc.canvas;return `<div id="${editing?'wb-canvas':'wb-public-canvas'}" class="wb-canvas${c.grid&&editing?' show-grid':''}" style="background:linear-gradient(135deg,${safe(c.background)},${safe(c.backgroundEnd)})">${doc.elements.slice().sort((a,b)=>a.z-b.z).map(el=>wbElementHtml(el,editing)).join('')}</div>`;}
-/* ===== 数据展示：先选设备，再展示该设备信息与各指标折线图（近 2 天 + 实时增量） ===== */
+/* ===== 数据展示：公司大屏及设备指标图表 ===== */
 const showcaseState={charts:[],observer:null,timer:null,baseByKey:new Map(),loadingKey:'',summaryKey:'',summary:null};
 let showcaseDeviceId=null,showcaseMetricKeys=[],showcaseMetricOwner='',showcaseNewKey='';
-let showcaseTab='screen'; // 数据展示分两页：监测大屏（第一页，默认）与原设备图表页
+let showcaseTab='map'; // 地图大屏、原监测模板与设备图表共用数据展示入口
 let boardTemplate=null; // 监测大屏内的模板：null=模板选择页，'green'=模板一（清新绿）
 // 逐级下钻：年（按月均值）→ 月（按日均值）→ 日（按小时均值）
 let showcaseLevel='year',showcaseAnchor=0;
@@ -148,7 +148,7 @@ function showcaseLivePoints(d,metric){
 }
 /* ===== 监测大屏：图一模块布局（设备总数 / 警告 / 地图 / 传感器数据×2）× 清新绿大屏风格 ===== */
 function boardTabBar(){
- const tabs=[['screen','grid','监测大屏'],['charts','eye','数据展示']];
+ const tabs=[['map','environment','地图大屏'],['screen','grid','监测大屏'],['charts','eye','数据展示']];
  return `<div class="board-tabs" role="tablist" aria-label="数据展示视图">${tabs.map(([id,ic,label])=>`<button type="button" role="tab" aria-selected="${showcaseTab===id}" class="board-tab${showcaseTab===id?' active':''}" data-board-tab="${id}">${icon(ic)}<span>${label}</span></button>`).join('')}</div>`;
 }
 function boardStatusList(){
@@ -241,7 +241,7 @@ function setBoardPresent(on){
 function bindBoardScreen(){
  disposeShowcase();
  const root=document.querySelector('#showcase-root');if(!root)return;
- root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;disposeBoardScreen();render();});
+ root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;showcaseDeviceId=null;disposeShowcase();disposeBoardScreen();render();});
  // 模板选择：仅可用模板可点击；返回按钮回到模板选择页
  root.querySelectorAll('[data-board-template]').forEach(b=>b.onclick=()=>{if(!b.dataset.boardTemplate)return;boardTemplate=b.dataset.boardTemplate;disposeBoardScreen();render();});
  const back=root.querySelector('[data-board-back]');if(back)back.onclick=()=>{boardTemplate=null;disposeBoardScreen();render();};
@@ -297,10 +297,11 @@ function showcaseDevicePicker(){
 function showcaseDevicePage(d){
  const s=deviceScene(d),metrics=s?s.metrics:[];
  const selected=showcaseMetricKeys.map(key=>metrics.find(m=>m.key===key)).filter(Boolean);
- return `<div class="showcase-page"><header class="showcase-head"><div><button class="showcase-back" id="showcase-back">${icon('arrow')} 返回设备列表</button><h1>${safe(d.name)}</h1><p>${safe(d.location||d.id)} · <span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span> · ${metrics.length} 项监测指标 · ${SHOWCASE_LEVELS[showcaseLevel].hint}${showcaseLevel==='minute'?'':' · 点击数据点可继续下钻'}</p></div><div class="showcase-meta"><button class="secondary" id="showcase-present">⛶ 全屏演示</button><button class="secondary" id="showcase-refresh">↻ 刷新数据</button><span class="showcase-updated">更新于 ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}</span></div></header>${showcaseCrumbBar()}${metrics.length?`<div class="showcase-metric-tabs" role="group" aria-label="选择要展示的数据">${metrics.map(m=>{const cur=d.values[m.key],on=showcaseMetricKeys.includes(m.key);return `<button type="button" class="showcase-metric-tab${on?' active':''}" data-showcase-metric="${safe(m.key)}" aria-pressed="${on}">${icon(m.icon)}<span>${safe(m.name)}</span><b>${Number.isFinite(cur)?safe(cur):'—'}<small>${safe(m.unit||'')}</small></b>${on?'<i class="showcase-metric-check">✓</i>':''}</button>`;}).join('')}</div>${selected.length?`<div class="showcase-grid">${selected.map(m=>{const v=d.values[m.key],type=showcaseChartType(d.id,m.key),fresh=m.key===showcaseNewKey;return `<section class="showcase-card"><div class="showcase-card-head"><div class="showcase-card-label"><span class="showcase-card-title">${icon(m.icon)} ${safe(m.name)}</span><button type="button" class="showcase-card-switch" data-showcase-switch="${safe(m.key)}" title="切换图表类型">${SHOWCASE_TYPES[type]}</button></div><span class="showcase-card-now">${Number.isFinite(v)?safe(v):'—'} <small>${safe(m.unit||'')}</small></span></div><div class="showcase-chart${fresh?' is-new':''}" id="showcase-chart-${safe(m.key)}" tabindex="0" role="img" aria-label="${safe(m.name)}趋势图，点击可下钻查看" data-metric="${safe(m.key)}" data-chart-type="${type}"></div></section>`;}).join('')}</div>`:'<p class="dashboard-empty">请点击上方指标，选择要展示的数据。</p>'}`:'<p class="dashboard-empty">等待设备首次上报后显示指标。</p>'}</div>`;
+ return `<div class="showcase-page"><header class="showcase-head"><div><button class="showcase-back" id="showcase-back">${icon('arrow')} ${showcaseTab==='map'?'返回地图大屏':'返回设备列表'}</button><h1>${safe(d.name)}</h1><p>${safe(d.location||d.id)} · <span class="showcase-device-status ${d.online?'on':'off'}">${d.online?'● 在线':'● 离线'}</span> · ${metrics.length} 项监测指标 · ${SHOWCASE_LEVELS[showcaseLevel].hint}${showcaseLevel==='minute'?'':' · 点击数据点可继续下钻'}</p></div><div class="showcase-meta"><button class="secondary" id="showcase-present">⛶ 全屏演示</button><button class="secondary" id="showcase-refresh">↻ 刷新数据</button><span class="showcase-updated">更新于 ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}</span></div></header>${showcaseCrumbBar()}${metrics.length?`<div class="showcase-metric-tabs" role="group" aria-label="选择要展示的数据">${metrics.map(m=>{const cur=d.values[m.key],on=showcaseMetricKeys.includes(m.key);return `<button type="button" class="showcase-metric-tab${on?' active':''}" data-showcase-metric="${safe(m.key)}" aria-pressed="${on}">${icon(m.icon)}<span>${safe(m.name)}</span><b>${Number.isFinite(cur)?safe(cur):'—'}<small>${safe(m.unit||'')}</small></b>${on?'<i class="showcase-metric-check">✓</i>':''}</button>`;}).join('')}</div>${selected.length?`<div class="showcase-grid">${selected.map(m=>{const v=d.values[m.key],type=showcaseChartType(d.id,m.key),fresh=m.key===showcaseNewKey;return `<section class="showcase-card"><div class="showcase-card-head"><div class="showcase-card-label"><span class="showcase-card-title">${icon(m.icon)} ${safe(m.name)}</span><button type="button" class="showcase-card-switch" data-showcase-switch="${safe(m.key)}" title="切换图表类型">${SHOWCASE_TYPES[type]}</button></div><span class="showcase-card-now">${Number.isFinite(v)?safe(v):'—'} <small>${safe(m.unit||'')}</small></span></div><div class="showcase-chart${fresh?' is-new':''}" id="showcase-chart-${safe(m.key)}" tabindex="0" role="img" aria-label="${safe(m.name)}趋势图，点击可下钻查看" data-metric="${safe(m.key)}" data-chart-type="${type}"></div></section>`;}).join('')}</div>`:'<p class="dashboard-empty">请点击上方指标，选择要展示的数据。</p>'}`:'<p class="dashboard-empty">等待设备首次上报后显示指标。</p>'}</div>`;
 }
 function showcasePage(){
  const tab=boardTabBar();
+ if(showcaseTab==='map'&&!showcaseDeviceId)return showcaseDashboardPage();
  if(showcaseTab==='screen')return `<div class="showcase-root" id="showcase-root">${tab}${boardTemplate?boardScreenPage():boardTemplatePage()}</div>`;
  const raw=companyDevices().find(d=>d.id===showcaseDeviceId);
  if(!raw){showcaseDeviceId=null;return `<div class="showcase-root" id="showcase-root">${tab}${showcaseDevicePicker()}</div>`;}
@@ -335,6 +336,7 @@ function showcaseOption(metric,color,type,min,max){
    type==='bar'?null:{name:`${metric.name}异常`,type:'line',showSymbol:true,symbol:'circle',symbolSize:9,data:[],lineStyle:{width:0,opacity:0},itemStyle:{color:'#e03131',borderColor:'#ffffff',borderWidth:1.5},z:5}].filter(Boolean)};
 }
 function disposeShowcase(){
+ disposeShowcaseDashboard();
  clearInterval(showcaseState.timer);showcaseState.timer=null;
  showcaseState.observer?.disconnect();showcaseState.observer=null;
  for(const c of showcaseState.charts)try{c.dispose();}catch{}
@@ -358,7 +360,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(!document.fullscreenElement&&document.body.classList.contains('showcase-presenting'))setShowcasePresent(false);
  if(!document.fullscreenElement&&document.body.classList.contains('board-presenting'))setBoardPresent(false);
 });
-// 用当前层级的聚合结果渲染：真实均值优先，缺失槽位用模拟数据补齐；无新数据不重绘
+// 后端与 MQTT 数据保留缺失槽位；只有静态演示设备可以生成模拟数据。
 function showcaseSync(){
  const raw=companyDevices().find(x=>x.id===showcaseDeviceId);
  if(!raw||!window.echarts)return;
@@ -374,7 +376,7 @@ function showcaseSync(){
    for(const [h,val] of showcaseHourly(showcaseLivePoints(d,m))){const i=starts.indexOf(h);if(i>=0)values[i]=val;}
   }
   const cfg=typeof metricConfig==='function'?metricConfig(s,d,m):m;
-  for(let i=0;i<count;i++)if(values[i]===null)values[i]=showcaseMockValue(cfg,raw.id,starts[i]);
+  if(!platformBackend&&!d.provisioned&&!d.mqtt)for(let i=0;i<count;i++)if(values[i]===null)values[i]=showcaseMockValue(cfg,raw.id,starts[i]);
   const v=d.values[m.key],card=el.closest('.showcase-card'),now=card?.querySelector('.showcase-card-now');
   if(now&&Number.isFinite(v)&&now.childNodes[0])now.childNodes[0].nodeValue=`${safe(v)} `; // 当前值只改文本
   const tabVal=document.querySelector(`[data-showcase-metric="${CSS.escape(m.key)}"] b`);
@@ -416,14 +418,15 @@ function showcaseSync(){
 function bindShowcase(){
  const root=document.querySelector('#showcase-root');if(!root){disposeShowcase();return;}
  // 页内 Tab 在两个分支都要绑定，否则从图表页切不回监测大屏
- root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;disposeBoardScreen();render();});
+ root.querySelectorAll('[data-board-tab]').forEach(b=>b.onclick=()=>{showcaseTab=b.dataset.boardTab;showcaseDeviceId=null;disposeShowcase();disposeBoardScreen();render();});
  const raw=companyDevices().find(x=>x.id===showcaseDeviceId);
- if(!raw){ // 设备选择页
+ if(!raw){
+  if(showcaseTab==='map'){bindShowcaseDashboard(root);return;}
   disposeShowcase();
   root.querySelectorAll('[data-showcase-device]').forEach(b=>b.onclick=()=>{showcaseDeviceId=b.dataset.showcaseDevice;showcaseLevel='year';showcaseAnchor=0;showcaseState.summary=null;showcaseState.summaryKey='';render();});
   return;
  }
- const back=document.querySelector('#showcase-back');if(back)back.onclick=()=>{showcaseDeviceId=null;showcaseLevel='year';showcaseAnchor=0;disposeShowcase();render();};
+ const back=document.querySelector('#showcase-back');if(back)back.onclick=()=>{const presenting=document.body.classList.contains('showcase-presenting');showcaseDeviceId=null;showcaseLevel='year';showcaseAnchor=0;disposeShowcase();render();if(presenting)setShowcasePresent(true);};
  const present=document.querySelector('#showcase-present');
  if(present){present.textContent=document.body.classList.contains('showcase-presenting')?'✕ 退出演示':'⛶ 全屏演示';present.onclick=()=>setShowcasePresent(!document.body.classList.contains('showcase-presenting'));}
  const refresh=document.querySelector('#showcase-refresh');if(refresh)refresh.onclick=()=>{showcaseState.summary=null;showcaseState.summaryKey='';disposeShowcase();render();};
@@ -486,7 +489,7 @@ function bindShowcase(){
  showcaseState.observer.observe(root);
  clearInterval(showcaseState.timer);
  showcaseState.timer=setInterval(()=>{if(view!=='whiteboards'){disposeShowcase();return;}showcaseSync();},1500);
- showcaseSync(); // 先用模拟数据立即出图
+ showcaseSync(); // 先显示已有采样，等待后端聚合结果；缺失数据保持为空。
  // 异步加载当前层级的聚合结果（按月 / 按日 / 按小时均值），加载完成后替换为真实数据
  const summaryKey=`${raw.id}|${showcaseLevel}|${showcaseAnchor}`;
  if(showcaseState.summaryKey!==summaryKey){

@@ -141,7 +141,7 @@ class Handler(SimpleHTTPRequestHandler):
             templates = set()
         asset = (root / unquote(path.path).lstrip('/')).resolve()
         news_image = path.path.startswith('/assets/news/') and asset.is_relative_to((root / 'assets/news').resolve()) and asset.suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'}
-        site_assets = {'/', '/index.html', '/app.js', '/telemetry.js', '/provisioning.js', '/platform_features.js', '/organization.js', '/visual.js', '/news.js', '/portal.js', '/device3d.js', '/whiteboard.js', '/styles.css', '/theme.css', '/whiteboard.css', '/assets/workspace/city.jpg', '/assets/models/device.glb', '/users.json', '/platform.json', '/devices.json', '/favicon.ico', '/favicon.svg', '/favicon.png'}
+        site_assets = {'/', '/index.html', '/app.js', '/telemetry.js', '/provisioning.js', '/platform_features.js', '/organization.js', '/visual.js', '/news.js', '/portal.js', '/device3d.js', '/whiteboard.js', '/showcase_dashboard.js', '/styles.css', '/theme.css', '/whiteboard.css', '/assets/workspace/city.jpg', '/assets/models/device.glb', '/users.json', '/platform.json', '/devices.json', '/favicon.ico', '/favicon.svg', '/favicon.png'}
         if path.path not in templates | site_assets and not news_image:
             self.send_error(404)
             return

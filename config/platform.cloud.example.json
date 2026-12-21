@@ -10,7 +10,7 @@
   "mqtt_cert": "../data/tls/mqtt-fullchain.pem",
   "mqtt_key": "../data/tls/mqtt-key.pem",
   "mqtt_ca": "../data/tls/root-ca.pem",
-  "retention_days": 90,
+  "retention_days": 0,
   "database": "../data/platform.sqlite3",
   "production": true
 }

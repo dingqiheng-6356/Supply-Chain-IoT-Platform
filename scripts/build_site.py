@@ -16,7 +16,7 @@ def build(output):
     if data['errors']:
         raise ValueError('\n'.join(data['errors']))
     output.mkdir(parents=True, exist_ok=True)
-    for name in ['index.html', 'app.js', 'telemetry.js', 'provisioning.js', 'platform_features.js', 'organization.js', 'portal.js', 'device3d.js', 'whiteboard.js', 'visual.js', 'news.js', 'styles.css', 'theme.css', 'whiteboard.css',
+    for name in ['index.html', 'app.js', 'telemetry.js', 'provisioning.js', 'platform_features.js', 'organization.js', 'portal.js', 'device3d.js', 'whiteboard.js', 'showcase_dashboard.js', 'visual.js', 'news.js', 'styles.css', 'theme.css', 'whiteboard.css',
                  'users.json', 'devices.json', 'platform.json', 'favicon.svg', 'favicon.ico', 'favicon.png']:
         shutil.copy2(ROOT / name, output / name)
     index = output / 'index.html'
