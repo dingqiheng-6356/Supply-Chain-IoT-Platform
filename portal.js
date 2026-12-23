@@ -656,10 +656,10 @@ function selectedServiceDevice(){
 }
 function renderService(){
  const raw=selectedServiceDevice();serviceDeviceId=raw?.id||null;
- const top=heading('COMPANY / SERVICE','服务',`${safe(company()?.name)} · 手动补录监测数据并按日期查询`,'<button class="secondary" data-route="company">返回概览</button>');
- if(!raw)return top+'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('service')+'</span><h2>暂无可服务设备</h2><p>添加设备后，可在这里手动补录历史数据。</p></section>';
+ const top=heading('COMPANY / SERVICE','服务',`${safe(company()?.name)} · 手动补录监测数据、登记传感器信息`,'<button class="secondary" data-route="company">返回概览</button>');
+ if(!raw)return top+'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('service')+'</span><h2>暂无可服务设备</h2><p>添加设备后，可在这里手动补录历史数据。</p></section>'+serviceSensorPanel();
  const d=effective(raw),panel=manualDataPanel(d);
- return `${top}<section class="panel monitor-controls"><label for="service-device">服务设备<select id="service-device">${companyDevices().map(row=>`<option value="${safe(row.id)}" ${row.id===d.id?'selected':''}>${safe(effective(row).name)} · ${safe(row.id)}</option>`).join('')}</select></label></section><p class="settings-note">当前设备：${safe(d.name)} · ${safe(d.location||'未填写位置')} · ${d.online?'在线':'离线'}</p>${panel||'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('service')+'</span><h2>该设备暂未完成登记</h2><p>设备完成登记并上报数据后，可在这里手动补录。</p></section>'}`;
+ return `${top}<section class="panel monitor-controls"><label for="service-device">服务设备<select id="service-device">${companyDevices().map(row=>`<option value="${safe(row.id)}" ${row.id===d.id?'selected':''}>${safe(effective(row).name)} · ${safe(row.id)}</option>`).join('')}</select></label></section><p class="settings-note">当前设备：${safe(d.name)} · ${safe(d.location||'未填写位置')} · ${d.online?'在线':'离线'}</p>${panel||'<section class="panel read-only-panel"><span class="feature-icon blue">'+icon('service')+'</span><h2>该设备暂未完成登记</h2><p>设备完成登记并上报数据后，可在这里手动补录。</p></section>'}${serviceSensorPanel()}`;
 }
 function bindService(){
  const select=document.querySelector('#service-device');
