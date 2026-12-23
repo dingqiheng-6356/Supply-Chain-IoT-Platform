@@ -141,10 +141,12 @@ function liveRealFresh(d){
 }
 function liveShouldSimulate(d){
  if(!d)return false;
- if(typeof platformBackend!=='undefined'&&platformBackend)return false;
  if(d.demo===true)return d.demoOnline!==false&&!liveRealFresh(d);
+ // 平台演示设备（platform.json 中登记的示例设备）在接入真实后端时同样保持模拟跳动，真实上报到达后自动让位。
  const base=liveDemoBase(d);
  if(base)return base.online!==false&&!liveRealFresh(d);
+ // 其余设备（现场新登记的真实传感器）接入后端后不做任何模拟。
+ if(typeof platformBackend!=='undefined'&&platformBackend)return false;
  return !d.provisioned&&!d.mqtt&&d.online===true;
 }
 function liveApply(d){

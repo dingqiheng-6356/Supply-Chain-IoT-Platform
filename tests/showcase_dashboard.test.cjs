@@ -128,7 +128,8 @@ run("devices[0].lng=119.21;devices[0].lat=36.77;devices.find(d=>d.id==='foreign'
 assert.equal(run('farmMapAreaGeometry().located'),1,'the crop uses only devices authorized for the current company');
 run("platformBackend=true;registryLoaded=true;registryUpdatedAt=Date.now();registryError=''");
 assert.equal(run('farmConnection().state'),'connected');
-assert.equal(run("liveShouldSimulate({demo:true,demoOnline:true,online:true})"),false,'backend demo seed records must not be changed by browser simulation');
+assert.equal(run("liveShouldSimulate({demo:true,demoOnline:true,online:true})"),true,'demo seed devices keep simulating so the showcase stays alive');
+assert.equal(run("liveShouldSimulate({id:'dev-real',provisioned:true,online:true})"),false,'registered real sensors are never simulated by the browser');
 run("registryError='服务暂时不可用'");
 assert.equal(run('farmConnection().state'),'error');
 assert.equal(run("farmAlerts(farmDashboardData()).includes('暂不能判断设备告警')"),true,'backend failures do not invent device alarms');
