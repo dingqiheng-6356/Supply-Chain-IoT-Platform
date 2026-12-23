@@ -213,6 +213,11 @@ html:has(.portal-login){background:rgb(239,245,240)}
 /* MQTT discovery and payload-driven sensor layouts. */
 .inventory-form-panel fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:10px}
 .inventory-form-panel fieldset:disabled{opacity:.5}
+/* 服务页面板：文字与边框留出约两个汉字的距离 */
+.service-page{display:grid;gap:14px}
+.service-page>.panel,.service-page .history-panel,.service-page .inventory-form-panel{padding:1.5em 2em}
+.service-page .panel input:not([type=hidden]),.service-page .panel select{padding-left:2em;padding-right:2em}
+.service-page .panel h2{margin:0 0 .9em}
 .mqtt-candidate{display:flex;flex-direction:column;gap:7px;width:100%;text-align:left;margin:10px 0;white-space:normal;overflow-wrap:anywhere}
 .mqtt-candidate small{font-size:11px;color:#71899f}
 .mqtt-candidate span{font-size:13px}
