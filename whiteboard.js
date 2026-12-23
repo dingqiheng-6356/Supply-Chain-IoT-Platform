@@ -376,7 +376,9 @@ function showcaseSync(){
    for(const [h,val] of showcaseHourly(showcaseLivePoints(d,m))){const i=starts.indexOf(h);if(i>=0)values[i]=val;}
   }
   const cfg=typeof metricConfig==='function'?metricConfig(s,d,m):m;
-  if(!platformBackend&&!d.provisioned&&!d.mqtt)for(let i=0;i<count;i++)if(values[i]===null)values[i]=showcaseMockValue(cfg,raw.id,starts[i]);
+  // 演示设备（配置里 demo:true 的示例设备）在任一层级缺失的数据用平滑模拟值补齐；现场登记的真实传感器不补。
+  const demoBase=typeof liveDemoBase==='function'?liveDemoBase(d):null,demo=d.demo===true||(demoBase?demoBase.online!==false:false);
+  if(demo||(!platformBackend&&!d.provisioned&&!d.mqtt))for(let i=0;i<count;i++)if(values[i]===null)values[i]=showcaseMockValue(cfg,raw.id,starts[i]);
   const v=d.values[m.key],card=el.closest('.showcase-card'),now=card?.querySelector('.showcase-card-now');
   if(now&&Number.isFinite(v)&&now.childNodes[0])now.childNodes[0].nodeValue=`${safe(v)} `; // 当前值只改文本
   const tabVal=document.querySelector(`[data-showcase-metric="${CSS.escape(m.key)}"] b`);
