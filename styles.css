@@ -296,7 +296,7 @@ html:has(.portal-login){background:rgb(239,245,240)}
 .chain-switcher button:hover{background:#eaf3e7}
 @media(max-width:650px){.chain-card{padding:18px;gap:12px}.chain-card-body strong{font-size:16px}.chain-switcher{margin-inline:0}}
 /* ===== 统一下拉选项面板 ===== */
-.custom-select-popup{position:fixed;z-index:5000;max-height:min(280px,45vh);overflow:auto;padding:5px;background:#fff;border:1px solid #e4ebe5;border-radius:10px;box-shadow:0 18px 44px rgba(20,52,38,.16);font-size:13px;color:#2c4a3a;animation:customSelectIn .12s ease}
+.custom-select-popup{position:fixed;z-index:5000;max-height:min(280px,45vh);overflow:auto;overscroll-behavior:contain;padding:5px;background:#fff;border:1px solid #e4ebe5;border-radius:10px;box-shadow:0 18px 44px rgba(20,52,38,.16);font-size:13px;color:#2c4a3a;animation:customSelectIn .12s ease}
 .custom-select-option{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:8px 11px;background:transparent;border:0;border-radius:7px;color:inherit;font:inherit;font-size:inherit;line-height:1.5;text-align:left;cursor:pointer;transition:background .12s}
 .custom-select-option:hover,.custom-select-option:focus{background:#f1f6f1;outline:none}
 .custom-select-option.is-selected{background:#e9f2e7;color:#1f573d;font-weight:600}

@@ -248,7 +248,13 @@ function startSerialPolling() {
     close();
    }
   });
-  popup.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
+  // 只滚动弹层自身，避免 scrollIntoView 连带滚动页面或触发 document 的 scroll 监听导致弹层立即关闭。
+  const selected = popup.querySelector('.is-selected');
+  if (selected) {
+   const top = selected.offsetTop, bottom = top + selected.offsetHeight;
+   if (top < popup.scrollTop) popup.scrollTop = Math.max(0, top - 5);
+   else if (bottom > popup.scrollTop + popup.clientHeight) popup.scrollTop = bottom - popup.clientHeight + 5;
+  }
   sel.setAttribute('data-custom-open', '');
   observer = new MutationObserver(() => { if (owner && !owner.isConnected) close(); });
   observer.observe(document.body, { childList: true, subtree: true });
@@ -274,5 +280,9 @@ function startSerialPolling() {
   }
  }, true);
  window.addEventListener('resize', close);
- document.addEventListener('scroll', close, true);
+ document.addEventListener('scroll', e => {
+  // 弹层内部滚动用于浏览长列表，不应关闭弹层；页面滚动时才关闭。
+  if (popup && e.target instanceof Node && popup.contains(e.target)) return;
+  close();
+ }, true);
 })();
